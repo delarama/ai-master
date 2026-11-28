@@ -1,7 +1,7 @@
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
+from sdk_fake import fake_client
 
 from day03_multiturn import Conversation, ask, chat_loop
 
@@ -33,7 +33,7 @@ def test_window_keeps_last_turns_and_starts_with_user():
 
 
 def test_ask_sends_full_window_and_records_reply():
-    client = MagicMock()
+    client = fake_client()
     client.messages.create.side_effect = [_reply("No, $17,500."), _reply("$17,000 is my best.")]
     convo = Conversation(system="seller")
 
@@ -48,7 +48,7 @@ def test_ask_sends_full_window_and_records_reply():
 
 
 def test_ask_ignores_non_text_blocks():
-    client = MagicMock()
+    client = fake_client()
     client.messages.create.return_value = SimpleNamespace(
         content=[
             SimpleNamespace(type="thinking", text="hmm"),
@@ -61,7 +61,7 @@ def test_ask_ignores_non_text_blocks():
 def test_chat_loop_stops_on_empty_line(monkeypatch, capsys):
     inputs = iter(["$15,000?", ""])
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
-    client = MagicMock()
+    client = fake_client()
     client.messages.create.return_value = _reply("Counter: $17,500")
 
     chat_loop(client, Conversation(system="s"))
@@ -88,13 +88,13 @@ def test_chat_loop_stops_on_eof(monkeypatch):
         raise EOFError
 
     monkeypatch.setattr("builtins.input", raise_eof)
-    client = MagicMock()
+    client = fake_client()
     chat_loop(client, Conversation(system="s"))
     client.messages.create.assert_not_called()
 
 
 def test_ask_rolls_back_turn_when_reply_is_empty():
-    client = MagicMock()
+    client = fake_client()
     client.messages.create.side_effect = [
         SimpleNamespace(content=[], stop_reason="refusal"),
         _reply("Sure, $17,000."),
