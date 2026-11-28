@@ -18,7 +18,9 @@ pip install -r requirements-dev.txt
 ruff check .   # lint
 pytest -q      # tests + coverage report (mocked, no API key needed)
 ```
-Shared setup lives in [`common.py`](common.py). CI runs lint and tests on every pull request.
+Shared setup lives in [`common.py`](common.py). Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint and tests on every pull request.
+
+Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 
 ## Progress
 | Day | Topic | Script | Notes |

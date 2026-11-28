@@ -1,5 +1,6 @@
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+
+from sdk_fake import fake_client
 
 from common import DEFAULT_MODEL
 from day04_sampling_params import VARIANTS, Row, Variant, format_table, preview, run_variant
@@ -41,7 +42,7 @@ def test_variants_cover_each_parameter():
 
 
 def test_run_variant_passes_settings_and_summarises():
-    client = MagicMock()
+    client = fake_client()
     client.messages.create.return_value = _response("1. Reliable", "stop_sequence", 5)
     variant = Variant("stop", effort="low", stop_sequences=["2."])
 
@@ -69,12 +70,10 @@ def test_format_table_has_one_line_per_row():
     assert "max_tokens" in lines[3]
 
 
-def test_variant_kwargs_match_real_sdk_signature():
-    # Mocks accept any kwarg; check against the installed SDK so a removed parameter can't slip by.
-    import inspect
-
-    from anthropic.resources.messages import Messages
-
-    accepted = set(inspect.signature(Messages.create).parameters)
+def test_every_variant_is_a_valid_sdk_call():
+    # fake_client() enforces the real SDK signature, so a removed parameter raises TypeError.
+    client = fake_client()
+    client.messages.create.return_value = _response("ok")
     for variant in VARIANTS:
-        assert set(variant.request_kwargs()) <= accepted, variant.label
+        run_variant(client, variant)
+    assert client.messages.create.call_count == len(VARIANTS)

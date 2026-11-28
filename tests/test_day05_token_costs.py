@@ -1,7 +1,7 @@
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
+from sdk_fake import fake_client
 
 from day05_token_costs import (
     PRICES,
@@ -35,7 +35,7 @@ def test_format_usd_keeps_small_amounts_visible():
 
 
 def test_count_input_tokens_sends_system_and_user_message():
-    client = MagicMock()
+    client = fake_client()
     client.messages.count_tokens.return_value = SimpleNamespace(input_tokens=42)
 
     assert count_input_tokens(client, "claude-sonnet-5-5", "sys", "hello") == 42
@@ -60,3 +60,10 @@ def test_describe_actual_cost_prices_reported_usage():
     line = describe_actual_cost("claude-sonnet-5-5", usage)
     # 1,000 x $2/M + 500 x $10/M = $0.007
     assert line == "Actual on claude-sonnet-5-5: 1000 in / 500 out = $0.007000"
+
+
+def test_default_model_has_a_price():
+    # The demo prices DEFAULT_MODEL; changing the model without a price would crash it.
+    from common import DEFAULT_MODEL
+
+    assert DEFAULT_MODEL in PRICES
