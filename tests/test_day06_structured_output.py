@@ -1,11 +1,9 @@
-import inspect
 from datetime import date
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
-from anthropic.resources.messages import Messages
 from pydantic import ValidationError
+from sdk_fake import fake_client
 
 from day06_structured_output import CarListing, check_listing, extract_listing
 
@@ -21,7 +19,7 @@ GOOD = CarListing(
 
 
 def test_extract_listing_passes_model_as_output_format_and_returns_parsed():
-    client = MagicMock()
+    client = fake_client()
     client.messages.parse.return_value = SimpleNamespace(parsed_output=GOOD, stop_reason="end_turn")
 
     assert extract_listing(client, "ad text") == GOOD
@@ -32,15 +30,10 @@ def test_extract_listing_passes_model_as_output_format_and_returns_parsed():
 
 
 def test_extract_listing_raises_when_nothing_parsed():
-    client = MagicMock()
+    client = fake_client()
     client.messages.parse.return_value = SimpleNamespace(parsed_output=None, stop_reason="refusal")
     with pytest.raises(ValueError, match="stop_reason=refusal"):
         extract_listing(client, "ad text")
-
-
-def test_parse_call_matches_real_sdk_signature():
-    accepted = set(inspect.signature(Messages.parse).parameters)
-    assert {"model", "max_tokens", "system", "messages", "output_format"} <= accepted
 
 
 def test_schema_rejects_wrong_types():

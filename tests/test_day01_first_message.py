@@ -1,11 +1,11 @@
-from unittest.mock import MagicMock
+from sdk_fake import fake_client
 
 import day01_first_message
 from common import BUYER_OPENING, DEFAULT_MODEL, SELLER_SYSTEM_PROMPT
 
 
 def test_negotiate_sends_persona_and_buyer_message():
-    client = MagicMock()
+    client = fake_client()
     client.messages.create.return_value = "reply"
 
     assert day01_first_message.negotiate(client) == "reply"
@@ -17,7 +17,7 @@ def test_negotiate_sends_persona_and_buyer_message():
 
 
 def test_negotiate_accepts_custom_message():
-    client = MagicMock()
+    client = fake_client()
     day01_first_message.negotiate(client, "Final offer: $16,000")
     assert client.messages.create.call_args.kwargs["messages"][0]["content"] == (
         "Final offer: $16,000"

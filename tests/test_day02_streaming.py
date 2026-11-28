@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+from sdk_fake import fake_client
+
 import day02_streaming
 
 
@@ -12,7 +14,7 @@ def _fake_client(chunks, usage="usage"):
     ctx.__enter__.return_value = stream
     ctx.__exit__.return_value = False
 
-    client = MagicMock()
+    client = fake_client()
     client.messages.stream.return_value = ctx
     return client
 
