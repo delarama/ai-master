@@ -60,3 +60,10 @@ def test_describe_actual_cost_prices_reported_usage():
     line = describe_actual_cost("claude-sonnet-5-5", usage)
     # 1,000 x $2/M + 500 x $10/M = $0.007
     assert line == "Actual on claude-sonnet-5-5: 1000 in / 500 out = $0.007000"
+
+
+def test_default_model_has_a_price():
+    # The demo prices DEFAULT_MODEL; changing the model without a price would crash it.
+    from common import DEFAULT_MODEL
+
+    assert DEFAULT_MODEL in PRICES
