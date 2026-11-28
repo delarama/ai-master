@@ -1,7 +1,7 @@
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
+from sdk_fake import fake_client
 
 from day05_token_costs import (
     PRICES,
@@ -35,7 +35,7 @@ def test_format_usd_keeps_small_amounts_visible():
 
 
 def test_count_input_tokens_sends_system_and_user_message():
-    client = MagicMock()
+    client = fake_client()
     client.messages.count_tokens.return_value = SimpleNamespace(input_tokens=42)
 
     assert count_input_tokens(client, "claude-sonnet-5-5", "sys", "hello") == 42
