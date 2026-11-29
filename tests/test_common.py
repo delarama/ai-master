@@ -52,3 +52,20 @@ def test_response_text_joins_text_blocks_and_skips_others():
         ]
     )
     assert common.response_text(message) == "Hello, world"
+
+
+@pytest.mark.parametrize(
+    ("cls", "status", "message"),
+    [
+        (anthropic.NotFoundError, 404, "check the model name"),
+        (anthropic.BadRequestError, 400, "rejected the request: boom"),
+        (anthropic.InternalServerError, 529, "overloaded"),
+    ],
+)
+def test_friendly_api_errors_explains_status_errors(cls, status, message):
+    import httpx2
+
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    error = cls("boom", response=httpx2.Response(status, request=request), body=None)
+    with pytest.raises(SystemExit, match=message), common.friendly_api_errors():
+        raise error
