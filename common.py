@@ -44,6 +44,12 @@ def friendly_api_errors() -> Iterator[None]:
         raise SystemExit("Authentication failed: check ANTHROPIC_API_KEY in .env.") from exc
     except anthropic.RateLimitError as exc:
         raise SystemExit("Rate limited by the API: wait a moment and try again.") from exc
+    except anthropic.NotFoundError as exc:
+        raise SystemExit(f"Not found: check the model name ({DEFAULT_MODEL}).") from exc
+    except anthropic.BadRequestError as exc:
+        raise SystemExit(f"The API rejected the request: {exc.message}") from exc
+    except anthropic.InternalServerError as exc:
+        raise SystemExit("The API had a server error or is overloaded: try again shortly.") from exc
     except anthropic.APIConnectionError as exc:
         raise SystemExit("Could not reach the Anthropic API: check your connection.") from exc
 
