@@ -52,3 +52,34 @@ def test_response_text_joins_text_blocks_and_skips_others():
         ]
     )
     assert common.response_text(message) == "Hello, world"
+
+
+@pytest.mark.parametrize(
+    ("cls", "status", "message"),
+    [
+        (anthropic.NotFoundError, 404, "check the model name"),
+        (anthropic.BadRequestError, 400, "rejected the request: boom"),
+        (anthropic.InternalServerError, 529, "overloaded"),
+    ],
+)
+def test_friendly_api_errors_explains_status_errors(cls, status, message):
+    import httpx2
+
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    error = cls("boom", response=httpx2.Response(status, request=request), body=None)
+    with pytest.raises(SystemExit, match=message), common.friendly_api_errors():
+        raise error
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "expected"),
+    [
+        ("end_turn", None),
+        ("stop_sequence", None),
+        ("max_tokens", "cut off"),
+        ("refusal", "declined"),
+    ],
+)
+def test_stop_warning(stop_reason, expected):
+    warning = common.stop_warning(stop_reason)
+    assert warning is None if expected is None else expected in warning

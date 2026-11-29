@@ -44,6 +44,12 @@ def friendly_api_errors() -> Iterator[None]:
         raise SystemExit("Authentication failed: check ANTHROPIC_API_KEY in .env.") from exc
     except anthropic.RateLimitError as exc:
         raise SystemExit("Rate limited by the API: wait a moment and try again.") from exc
+    except anthropic.NotFoundError as exc:
+        raise SystemExit(f"Not found: check the model name ({DEFAULT_MODEL}).") from exc
+    except anthropic.BadRequestError as exc:
+        raise SystemExit(f"The API rejected the request: {exc.message}") from exc
+    except anthropic.InternalServerError as exc:
+        raise SystemExit("The API had a server error or is overloaded: try again shortly.") from exc
     except anthropic.APIConnectionError as exc:
         raise SystemExit("Could not reach the Anthropic API: check your connection.") from exc
 
@@ -51,3 +57,12 @@ def friendly_api_errors() -> Iterator[None]:
 def response_text(message: anthropic.types.Message) -> str:
     """Join the text blocks of a response, skipping other block types (thinking, tool use)."""
     return "".join(block.text for block in message.content if block.type == "text")
+
+
+def stop_warning(stop_reason: str | None) -> str | None:
+    """A one-line warning when a reply didn't finish normally, else None."""
+    if stop_reason == "max_tokens":
+        return "Reply was cut off at max_tokens; raise the limit or ask for less."
+    if stop_reason == "refusal":
+        return "The model declined this request; try rephrasing."
+    return None

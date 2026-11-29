@@ -1,0 +1,63 @@
+"""Smoke-test each script's `__main__` demo against the signature-checked fake client.
+
+The demos are what a reader actually runs, but they need a real API key, so unit
+tests never touched them. Here `common.make_client` is swapped for a fake that
+returns canned responses, and every script is run end to end with `runpy`.
+"""
+
+import runpy
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from sdk_fake import fake_client
+
+import common
+from day06_structured_output import CarListing
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = sorted(p.name for p in ROOT.glob("day[0-9][0-9]_*.py"))
+
+USAGE = SimpleNamespace(input_tokens=120, output_tokens=40)
+MESSAGE = SimpleNamespace(
+    content=[SimpleNamespace(type="text", text="Yes, it's available. $17,500.")],
+    stop_reason="end_turn",
+    usage=USAGE,
+)
+LISTING = CarListing(
+    make="Honda", model="Civic", year=2018, price_usd=18000,
+    mileage_km=92000, features=["sunroof"], red_flags=["dent"],
+)
+
+
+def canned_client():
+    client = fake_client()
+    client.with_options.return_value = client
+    client.messages.create.return_value = MESSAGE
+    client.messages.count_tokens.return_value = SimpleNamespace(input_tokens=120)
+    client.messages.parse.return_value = SimpleNamespace(
+        parsed_output=LISTING, stop_reason="end_turn"
+    )
+
+    stream = MagicMock()
+    stream.text_stream = iter(["Yes, ", "available."])
+    stream.get_final_message.return_value = MESSAGE
+    client.messages.stream.return_value.__enter__.return_value = stream
+    return client
+
+
+def test_every_day_script_is_covered():
+    assert len(SCRIPTS) >= 7
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
+def test_demo_runs_end_to_end(script, monkeypatch, capsys):
+    client = canned_client()
+    monkeypatch.setattr(common, "make_client", lambda: client)
+    typed = iter(["Would you take $15,000?", ""])  # Day 03 chats once, then exits on empty input
+    monkeypatch.setattr("builtins.input", lambda _: next(typed))
+
+    runpy.run_path(str(ROOT / script), run_name="__main__")
+
+    assert capsys.readouterr().out.strip(), f"{script} printed nothing"
