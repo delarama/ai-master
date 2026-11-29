@@ -11,7 +11,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 04 — Effort, max_tokens & stop sequences compared
 - [x] Day 05 — Token counting & cost estimation
 - [x] Day 06 — Structured JSON output with validation
-- [ ] Day 07 — Error handling, retries & rate limits
+- [x] Day 07 — Error handling, retries & rate limits
 
 ## Track 2 — Tools & agents
 - [ ] Day 08 — Tool use: a single calculator tool
