@@ -57,3 +57,12 @@ def friendly_api_errors() -> Iterator[None]:
 def response_text(message: anthropic.types.Message) -> str:
     """Join the text blocks of a response, skipping other block types (thinking, tool use)."""
     return "".join(block.text for block in message.content if block.type == "text")
+
+
+def stop_warning(stop_reason: str | None) -> str | None:
+    """A one-line warning when a reply didn't finish normally, else None."""
+    if stop_reason == "max_tokens":
+        return "Reply was cut off at max_tokens; raise the limit or ask for less."
+    if stop_reason == "refusal":
+        return "The model declined this request; try rephrasing."
+    return None
