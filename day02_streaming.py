@@ -15,6 +15,7 @@ from common import (
     SELLER_SYSTEM_PROMPT,
     friendly_api_errors,
     make_client,
+    stop_warning,
 )
 
 
@@ -26,6 +27,7 @@ class StreamResult:
     time_to_first_token: float
     total_time: float
     usage: anthropic.types.Usage
+    stop_reason: str | None = None
 
 
 def stream_reply(client: anthropic.Anthropic, user_message: str = BUYER_OPENING) -> StreamResult:
@@ -51,7 +53,9 @@ def stream_reply(client: anthropic.Anthropic, user_message: str = BUYER_OPENING)
     ttft = (first_token_at - start) if first_token_at else total
     print(f"\n\n--- time to first token: {ttft:.2f}s | total: {total:.2f}s")
     print(f"--- usage: {final.usage}")
-    return StreamResult("".join(chunks), ttft, total, final.usage)
+    if warning := stop_warning(final.stop_reason):
+        print(f"--- warning: {warning}")
+    return StreamResult("".join(chunks), ttft, total, final.usage, final.stop_reason)
 
 
 if __name__ == "__main__":

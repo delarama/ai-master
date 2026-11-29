@@ -69,3 +69,17 @@ def test_friendly_api_errors_explains_status_errors(cls, status, message):
     error = cls("boom", response=httpx2.Response(status, request=request), body=None)
     with pytest.raises(SystemExit, match=message), common.friendly_api_errors():
         raise error
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "expected"),
+    [
+        ("end_turn", None),
+        ("stop_sequence", None),
+        ("max_tokens", "cut off"),
+        ("refusal", "declined"),
+    ],
+)
+def test_stop_warning(stop_reason, expected):
+    warning = common.stop_warning(stop_reason)
+    assert warning is None if expected is None else expected in warning
