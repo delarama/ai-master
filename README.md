@@ -31,3 +31,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 04 | Effort, max_tokens & stop sequences | [`day04_sampling_params.py`](day04_sampling_params.py) | [notes](notes/day04.md) |
 | 05 | Token counting & cost estimation | [`day05_token_costs.py`](day05_token_costs.py) | [notes](notes/day05.md) |
 | 06 | Structured JSON output with validation | [`day06_structured_output.py`](day06_structured_output.py) | [notes](notes/day06.md) |
+| 07 | Error handling, retries & rate limits | [`day07_retries.py`](day07_retries.py) | [notes](notes/day07.md) |

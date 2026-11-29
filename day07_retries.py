@@ -1,0 +1,99 @@
+"""Day 07 — Error handling, retries & rate limits.
+
+Which API failures are worth retrying, and how long to wait between tries.
+
+- Retry: 429 rate limits, 5xx server errors (incl. 529 overloaded), connection errors.
+  A 429 often carries a `retry-after` header: wait at least that long.
+- Don't retry: other 4xx (bad request, auth, not found). Same request, same failure.
+- Back off exponentially with jitter so many clients don't retry in lockstep.
+
+The SDK already retries twice by default (`max_retries`). This script turns that off
+(`client.with_options(max_retries=0)`) so the retry logic is visible and testable;
+in real code, tuning `max_retries` / `timeout` on the client is usually enough.
+"""
+
+import random
+import time
+from collections.abc import Callable
+from typing import Any
+
+import anthropic
+
+from common import (
+    BUYER_OPENING,
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    SELLER_SYSTEM_PROMPT,
+    friendly_api_errors,
+    make_client,
+    response_text,
+)
+
+
+def is_retryable(exc: Exception) -> bool:
+    """True for failures that may succeed if the same request is sent again."""
+    if isinstance(exc, anthropic.APIConnectionError):  # includes timeouts
+        return True
+    if isinstance(exc, anthropic.RateLimitError):
+        return True
+    if isinstance(exc, anthropic.APIStatusError):
+        return exc.status_code >= 500
+    return False
+
+
+def retry_after_seconds(exc: Exception) -> float | None:
+    """The server's requested wait from a `retry-after` header, if any."""
+    response = getattr(exc, "response", None)
+    value = response.headers.get("retry-after") if response is not None else None
+    try:
+        return float(value) if value is not None else None
+    except ValueError:
+        return None  # HTTP-date form or junk: fall back to our own backoff
+
+
+def backoff_delay(
+    attempt: int,
+    base: float = 1.0,
+    cap: float = 30.0,
+    retry_after: float | None = None,
+    rand: Callable[[], float] = random.random,
+) -> float:
+    """Seconds to wait before retry number `attempt` (1-based).
+
+    Exponential (base, 2*base, 4*base, ...) capped at `cap`, with "full jitter"
+    (a random point in [0, delay]); never shorter than the server's retry-after.
+    """
+    delay = min(cap, base * 2 ** (attempt - 1)) * rand()
+    return max(delay, retry_after or 0.0)
+
+
+def create_with_retry(
+    client: anthropic.Anthropic,
+    max_attempts: int = 4,
+    sleep: Callable[[float], None] = time.sleep,
+    **request: Any,
+) -> anthropic.types.Message:
+    """`messages.create(**request)`, retrying transient failures with backoff."""
+    no_sdk_retries = client.with_options(max_retries=0)
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return no_sdk_retries.messages.create(**request)
+        except anthropic.APIError as exc:
+            if attempt == max_attempts or not is_retryable(exc):
+                raise
+            wait = backoff_delay(attempt, retry_after=retry_after_seconds(exc))
+            print(f"attempt {attempt} failed ({type(exc).__name__}); retrying in {wait:.1f}s")
+            sleep(wait)
+    raise AssertionError("unreachable")  # loop always returns or raises
+
+
+if __name__ == "__main__":
+    with friendly_api_errors():
+        reply = create_with_retry(
+            make_client(),
+            model=DEFAULT_MODEL,
+            max_tokens=DEFAULT_MAX_TOKENS,
+            system=SELLER_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": BUYER_OPENING}],
+        )
+        print(response_text(reply))
