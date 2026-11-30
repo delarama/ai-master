@@ -1,0 +1,129 @@
+"""Day 08 — Tool use: a single calculator tool.
+
+Claude is good with language and unreliable at exact arithmetic, so we give it a
+`calculator` tool. The loop:
+
+1. Send the question plus the tool definition (name, description, JSON schema).
+2. If `stop_reason == "tool_use"`, run each requested call locally and send the
+   results back as `tool_result` blocks in the next user message.
+3. Repeat until the model answers in plain text (`stop_reason == "end_turn"`).
+
+The calculator parses expressions with `ast` and allows only numbers and
+arithmetic operators. Never `eval()` model output: it's untrusted input.
+"""
+
+import ast
+import operator
+from typing import Any
+
+import anthropic
+
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    friendly_api_errors,
+    make_client,
+    response_text,
+)
+
+QUESTION = (
+    "I'm selling my Civic for $17,250 and the buyer pays 12% sales tax plus a $395 "
+    "registration fee. If I paid $21,800 three years ago, what's the buyer's total, "
+    "and what percentage of my purchase price am I getting back?"
+)
+
+CALCULATOR_TOOL: dict[str, Any] = {
+    "name": "calculator",
+    "description": (
+        "Evaluate an arithmetic expression exactly. Supports + - * / // % ** and "
+        "parentheses. Use it for every calculation instead of doing maths in your head."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "expression": {"type": "string", "description": "e.g. '17250 * 1.12 + 395'"},
+        },
+        "required": ["expression"],
+        "additionalProperties": False,
+    },
+}
+
+_OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+
+
+def calculate(expression: str) -> float:
+    """Safely evaluate an arithmetic expression; raises ValueError on anything else."""
+
+    def walk(node: ast.AST) -> float:
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
+            left, right = walk(node.left), walk(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 100:
+                raise ValueError("exponent too large")
+            return _OPERATORS[type(node.op)](left, right)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
+            return _OPERATORS[type(node.op)](walk(node.operand))
+        raise ValueError(f"unsupported expression: {ast.dump(node)[:60]}")
+
+    try:
+        return walk(ast.parse(expression, mode="eval").body)
+    except (SyntaxError, ZeroDivisionError) as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def run_tool(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
+    """Execute one tool call and wrap the outcome as a tool_result content block."""
+    try:
+        if name != "calculator":
+            raise ValueError(f"unknown tool {name!r}")
+        result = calculate(tool_input["expression"])
+        return {"type": "tool_result", "content": str(result)}
+    except (ValueError, KeyError) as exc:
+        # Report the failure to the model instead of crashing; it can fix the call.
+        return {"type": "tool_result", "content": f"Error: {exc}", "is_error": True}
+
+
+def ask_with_tools(
+    client: anthropic.Anthropic, question: str, max_turns: int = 8
+) -> tuple[str, int]:
+    """Run the tool loop. Returns (final answer, number of tool calls made)."""
+    messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
+    calls = 0
+    for _ in range(max_turns):
+        response = client.messages.create(
+            model=DEFAULT_MODEL,
+            max_tokens=DEFAULT_MAX_TOKENS,
+            tools=[CALCULATOR_TOOL],
+            messages=messages,
+        )
+        if response.stop_reason != "tool_use":
+            return response_text(response), calls
+
+        # Keep the full assistant content (thinking + tool_use blocks), not just text.
+        messages.append({"role": "assistant", "content": response.content})
+        results = []
+        for block in response.content:
+            if block.type == "tool_use":
+                calls += 1
+                results.append({**run_tool(block.name, block.input), "tool_use_id": block.id})
+        # All results for one turn go back together in a single user message.
+        messages.append({"role": "user", "content": results})
+    raise RuntimeError(f"No final answer after {max_turns} turns")
+
+
+if __name__ == "__main__":
+    with friendly_api_errors():
+        answer, calls = ask_with_tools(make_client(), QUESTION)
+        print(answer)
+        print(f"\n--- calculator calls: {calls}")
