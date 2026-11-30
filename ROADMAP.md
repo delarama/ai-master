@@ -14,7 +14,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 07 — Error handling, retries & rate limits
 
 ## Track 2 — Tools & agents
-- [ ] Day 08 — Tool use: a single calculator tool
+- [x] Day 08 — Tool use: a single calculator tool
 - [ ] Day 09 — Multiple tools & tool choice
 - [ ] Day 10 — Tool Runner / agentic loop
 - [ ] Day 11 — A small research agent with web-style tools (mocked)
