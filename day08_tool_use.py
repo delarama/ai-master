@@ -82,13 +82,18 @@ def calculate(expression: str) -> float:
         raise ValueError(str(exc)) from exc
 
 
+def format_number(value: float) -> str:
+    """Hide float noise (19715.000000000004 -> 19715) while keeping real precision."""
+    return f"{value:.12g}"
+
+
 def run_tool(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
     """Execute one tool call and wrap the outcome as a tool_result content block."""
     try:
         if name != "calculator":
             raise ValueError(f"unknown tool {name!r}")
         result = calculate(tool_input["expression"])
-        return {"type": "tool_result", "content": str(result)}
+        return {"type": "tool_result", "content": format_number(result)}
     except (ValueError, KeyError) as exc:
         # Report the failure to the model instead of crashing; it can fix the call.
         return {"type": "tool_result", "content": f"Error: {exc}", "is_error": True}
