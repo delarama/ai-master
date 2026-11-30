@@ -13,6 +13,7 @@ arithmetic operators. Never `eval()` model output: it's untrusted input.
 """
 
 import ast
+import math
 import operator
 from typing import Any
 
@@ -77,9 +78,12 @@ def calculate(expression: str) -> float:
         raise ValueError(f"unsupported expression: {ast.dump(node)[:60]}")
 
     try:
-        return walk(ast.parse(expression, mode="eval").body)
-    except (SyntaxError, ZeroDivisionError) as exc:
+        result = walk(ast.parse(expression, mode="eval").body)
+    except (SyntaxError, ZeroDivisionError, OverflowError) as exc:
         raise ValueError(str(exc)) from exc
+    if isinstance(result, float) and not math.isfinite(result):
+        raise ValueError("result is too large to represent")
+    return result
 
 
 def format_number(value: float) -> str:

@@ -28,7 +28,16 @@ def test_calculate_does_arithmetic(expression, expected):
 
 @pytest.mark.parametrize(
     "expression",
-    ["__import__('os').system('ls')", "open('x')", "a + 1", "1 / 0", "2 ** 1000", "1 +"],
+    [
+        "__import__('os').system('ls')",
+        "open('x')",
+        "a + 1",
+        "1 / 0",
+        "2 ** 1000",
+        "1 +",
+        "1e308 ** 2",  # OverflowError used to escape and crash the tool loop
+        "1e308 * 10",  # inf used to be returned to the model
+    ],
 )
 def test_calculate_rejects_anything_but_arithmetic(expression):
     with pytest.raises(ValueError):
@@ -82,3 +91,8 @@ def test_ask_with_tools_gives_up_after_max_turns():
     with pytest.raises(RuntimeError, match="No final answer"):
         ask_with_tools(client, "q", max_turns=3)
     assert client.messages.create.call_count == 3
+
+
+def test_run_tool_turns_overflow_into_an_error_result():
+    result = run_tool("calculator", {"expression": "1e308 ** 2"})
+    assert result["is_error"] is True
