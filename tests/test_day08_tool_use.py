@@ -96,3 +96,11 @@ def test_ask_with_tools_gives_up_after_max_turns():
 def test_run_tool_turns_overflow_into_an_error_result():
     result = run_tool("calculator", {"expression": "1e308 ** 2"})
     assert result["is_error"] is True
+
+
+def test_ask_with_tools_flags_a_cut_off_final_answer():
+    client = fake_client()
+    client.messages.create.return_value = reply(text("The total is"), stop_reason="max_tokens")
+    answer, _ = ask_with_tools(client, "q")
+    assert answer.startswith("The total is")
+    assert "cut off at max_tokens" in answer

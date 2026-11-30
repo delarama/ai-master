@@ -25,6 +25,7 @@ from common import (
     friendly_api_errors,
     make_client,
     response_text,
+    stop_warning,
 )
 
 QUESTION = (
@@ -117,7 +118,10 @@ def ask_with_tools(
             messages=messages,
         )
         if response.stop_reason != "tool_use":
-            return response_text(response), calls
+            answer = response_text(response)
+            if warning := stop_warning(response.stop_reason):
+                answer = f"{answer}\n[warning: {warning}]"
+            return answer, calls
 
         # Keep the full assistant content (thinking + tool_use blocks), not just text.
         messages.append({"role": "assistant", "content": response.content})
