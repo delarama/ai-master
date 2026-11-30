@@ -13,6 +13,7 @@ arithmetic operators. Never `eval()` model output: it's untrusted input.
 """
 
 import ast
+import math
 import operator
 from typing import Any
 
@@ -24,6 +25,7 @@ from common import (
     friendly_api_errors,
     make_client,
     response_text,
+    stop_warning,
 )
 
 QUESTION = (
@@ -77,9 +79,12 @@ def calculate(expression: str) -> float:
         raise ValueError(f"unsupported expression: {ast.dump(node)[:60]}")
 
     try:
-        return walk(ast.parse(expression, mode="eval").body)
-    except (SyntaxError, ZeroDivisionError) as exc:
+        result = walk(ast.parse(expression, mode="eval").body)
+    except (SyntaxError, ZeroDivisionError, OverflowError) as exc:
         raise ValueError(str(exc)) from exc
+    if isinstance(result, float) and not math.isfinite(result):
+        raise ValueError("result is too large to represent")
+    return result
 
 
 def format_number(value: float) -> str:
@@ -113,7 +118,10 @@ def ask_with_tools(
             messages=messages,
         )
         if response.stop_reason != "tool_use":
-            return response_text(response), calls
+            answer = response_text(response)
+            if warning := stop_warning(response.stop_reason):
+                answer = f"{answer}\n[warning: {warning}]"
+            return answer, calls
 
         # Keep the full assistant content (thinking + tool_use blocks), not just text.
         messages.append({"role": "assistant", "content": response.content})

@@ -11,8 +11,12 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 5 | `response.content[0]` isn't always text; thinking blocks can come first. | Day 01 printed `content[0].text`. | `common.response_text()` joins only `text` blocks. |
 | 6 | `anthropic.Anthropic()` doesn't fail when the API key is missing; the error only shows up on the first call. | `make_client()` error never fired. | Check `ANTHROPIC_API_KEY` explicitly. |
 | 7 | `count_tokens` only counts **input**; output cost has to be estimated. | Day 05 estimates. | Budget with an assumed reply length, then price real `usage`. |
+| 8 | Tool inputs come from the model, so `eval()` on them is arbitrary code execution. | Day 08 calculator. | Walk the `ast` and allow only numbers and arithmetic operators. |
+| 9 | An exception inside a tool ends the whole conversation unless you catch it. `1e308 ** 2` raised `OverflowError`. | Day 08 tool loop. | Catch failures in the tool runner and return `is_error: true` results; the model can retry. |
+| 10 | Floats leak noise (`19715.000000000004`) and `inf` into tool results, and the model repeats them. | Day 08 results. | Format numbers (`:.12g`) and reject non-finite values. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
 - Mock at the boundary, but keep the boundary's real shape (autospec).
 - Keep prices, model IDs and limits as dated constants in one place.
+- Treat everything a model sends to a tool as untrusted input, and never let a tool crash the loop.
