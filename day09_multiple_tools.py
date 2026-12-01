@@ -28,14 +28,10 @@ from typing import Any
 import anthropic
 
 from common import (
-    DEFAULT_MAX_TOKENS,
-    DEFAULT_MODEL,
     friendly_api_errors,
     make_client,
-    response_text,
-    stop_warning,
 )
-from day08_tool_use import CALCULATOR_TOOL, calculate, format_number
+from day08_tool_use import CALCULATOR_TOOL, ToolRun, calculate, format_number, run_tool_loop
 
 QUESTION = (
     "Someone is selling a 2018 Honda Civic with 92,000 km, VIN 2HGFC2F59JH000001, "
@@ -129,44 +125,21 @@ def dispatch(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
         return {"type": "tool_result", "content": f"Error: {exc}", "is_error": True}
 
 
-@dataclass
-class RunResult:
-    answer: str
-    calls: list[str]  # tool names in call order
-    turns: int
-
-
 def run_agent(
     client: anthropic.Anthropic,
     question: str,
     tool_choice: dict[str, Any] | None = None,
     max_turns: int = 8,
-) -> RunResult:
-    """Tool loop over the whole registry (see Day 08 for the loop itself)."""
-    messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
-    calls: list[str] = []
-    for turn in range(1, max_turns + 1):
-        response = client.messages.create(
-            model=DEFAULT_MODEL,
-            max_tokens=DEFAULT_MAX_TOKENS,
-            tools=[t.definition for t in TOOLS.values()],
-            tool_choice=tool_choice or {"type": "auto"},
-            messages=messages,
-        )
-        if response.stop_reason != "tool_use":
-            answer = response_text(response)
-            if warning := stop_warning(response.stop_reason):
-                answer = f"{answer}\n[warning: {warning}]"
-            return RunResult(answer, calls, turn)
-
-        messages.append({"role": "assistant", "content": response.content})
-        results = []
-        for block in response.content:
-            if block.type == "tool_use":
-                calls.append(block.name)
-                results.append({**dispatch(block.name, block.input), "tool_use_id": block.id})
-        messages.append({"role": "user", "content": results})
-    raise RuntimeError(f"No final answer after {max_turns} turns")
+) -> ToolRun:
+    """Answer `question` with every tool in the registry (loop: Day 08's run_tool_loop)."""
+    return run_tool_loop(
+        client,
+        question,
+        tools=[t.definition for t in TOOLS.values()],
+        dispatch=dispatch,
+        tool_choice=tool_choice or {"type": "auto"},
+        max_turns=max_turns,
+    )
 
 
 if __name__ == "__main__":
