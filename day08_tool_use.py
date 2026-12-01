@@ -15,6 +15,8 @@ arithmetic operators. Never `eval()` model output: it's untrusted input.
 import ast
 import math
 import operator
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import anthropic
@@ -104,35 +106,59 @@ def run_tool(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
         return {"type": "tool_result", "content": f"Error: {exc}", "is_error": True}
 
 
-def ask_with_tools(
-    client: anthropic.Anthropic, question: str, max_turns: int = 8
-) -> tuple[str, int]:
-    """Run the tool loop. Returns (final answer, number of tool calls made)."""
+@dataclass
+class ToolRun:
+    """Outcome of a tool loop: the final answer, tools called in order, turns taken."""
+
+    answer: str
+    calls: list[str]
+    turns: int
+
+
+def run_tool_loop(
+    client: anthropic.Anthropic,
+    question: str,
+    tools: list[dict[str, Any]],
+    dispatch: Callable[[str, dict[str, Any]], dict[str, Any]],
+    tool_choice: dict[str, Any] | None = None,
+    max_turns: int = 8,
+) -> ToolRun:
+    """The generic tool loop: call, run requested tools via `dispatch`, repeat until done.
+
+    `dispatch(name, input)` must return a tool_result block (without tool_use_id).
+    Day 09 reuses this with a bigger tool set.
+    """
     messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
-    calls = 0
-    for _ in range(max_turns):
-        response = client.messages.create(
-            model=DEFAULT_MODEL,
-            max_tokens=DEFAULT_MAX_TOKENS,
-            tools=[CALCULATOR_TOOL],
-            messages=messages,
-        )
+    calls: list[str] = []
+    request: dict[str, Any] = {"model": DEFAULT_MODEL, "max_tokens": DEFAULT_MAX_TOKENS}
+    if tool_choice:
+        request["tool_choice"] = tool_choice
+    for turn in range(1, max_turns + 1):
+        response = client.messages.create(**request, tools=tools, messages=messages)
         if response.stop_reason != "tool_use":
             answer = response_text(response)
             if warning := stop_warning(response.stop_reason):
                 answer = f"{answer}\n[warning: {warning}]"
-            return answer, calls
+            return ToolRun(answer, calls, turn)
 
         # Keep the full assistant content (thinking + tool_use blocks), not just text.
         messages.append({"role": "assistant", "content": response.content})
         results = []
         for block in response.content:
             if block.type == "tool_use":
-                calls += 1
-                results.append({**run_tool(block.name, block.input), "tool_use_id": block.id})
+                calls.append(block.name)
+                results.append({**dispatch(block.name, block.input), "tool_use_id": block.id})
         # All results for one turn go back together in a single user message.
         messages.append({"role": "user", "content": results})
     raise RuntimeError(f"No final answer after {max_turns} turns")
+
+
+def ask_with_tools(
+    client: anthropic.Anthropic, question: str, max_turns: int = 8
+) -> tuple[str, int]:
+    """Answer `question` with the calculator. Returns (final answer, number of tool calls)."""
+    run = run_tool_loop(client, question, [CALCULATOR_TOOL], run_tool, max_turns=max_turns)
+    return run.answer, len(run.calls)
 
 
 if __name__ == "__main__":
