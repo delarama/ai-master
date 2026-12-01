@@ -104,3 +104,13 @@ def test_ask_with_tools_flags_a_cut_off_final_answer():
     answer, _ = ask_with_tools(client, "q")
     assert answer.startswith("The total is")
     assert "cut off at max_tokens" in answer
+
+
+def test_run_tool_loop_omits_tool_choice_unless_given():
+    from day08_tool_use import run_tool_loop
+
+    client = fake_client()
+    client.messages.create.return_value = reply(text("done"))
+    run = run_tool_loop(client, "q", [CALCULATOR_TOOL], run_tool)
+    assert "tool_choice" not in client.messages.create.call_args.kwargs
+    assert (run.answer, run.calls, run.turns) == ("done", [], 1)
