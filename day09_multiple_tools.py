@@ -23,6 +23,7 @@ The market and history data are canned stand-ins for real APIs.
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import anthropic
@@ -46,12 +47,14 @@ _HISTORIES = {
 }
 
 
-def market_value(make: str, model: str, year: int, mileage_km: int) -> dict[str, Any]:
+def market_value(
+    make: str, model: str, year: int, mileage_km: int, current_year: int | None = None
+) -> dict[str, Any]:
     """Rough private-sale value: 7% depreciation a year, minus $0.03/km over 15k km/yr."""
     base = _BASE_VALUES.get((make.lower(), model.lower()))
     if base is None:
         raise ValueError(f"no market data for {make} {model}")
-    age = max(0, 2026 - year)
+    age = max(0, (current_year or date.today().year) - year)
     value = base * 0.93**age
     excess_km = max(0, mileage_km - 15000 * age)
     value -= excess_km * 0.03

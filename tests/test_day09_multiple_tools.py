@@ -103,3 +103,9 @@ def test_run_agent_gives_up_after_max_turns():
     )
     with pytest.raises(RuntimeError, match="No final answer"):
         run_agent(client, "q", max_turns=2)
+
+
+def test_market_value_uses_the_current_year_not_a_hard_coded_one():
+    this_year = market_value("Honda", "Civic", 2018, 92000, current_year=2026)["estimate"]
+    next_year = market_value("Honda", "Civic", 2018, 92000, current_year=2027)["estimate"]
+    assert next_year < this_year  # one more year of depreciation
