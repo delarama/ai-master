@@ -110,3 +110,12 @@ def test_max_iterations_caps_the_loop():
 @pytest.mark.parametrize("tool", TOOLS)
 def test_every_tool_has_a_description(tool):
     assert tool.to_dict()["description"]
+
+
+def test_cut_off_final_answer_is_flagged():
+    client, _ = offline_client([
+        api_message("m1", [{"type": "text", "text": "The fair price is"}], "max_tokens"),
+    ])
+    run = run_with_tool_runner(client, "q")
+    assert run.answer.startswith("The fair price is")
+    assert "cut off at max_tokens" in run.answer
