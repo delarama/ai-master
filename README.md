@@ -33,3 +33,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 07 | Error handling, retries & rate limits | [`day07_retries.py`](day07_retries.py) | [notes](notes/day07.md) |
 | 08 | Tool use: calculator tool | [`day08_tool_use.py`](day08_tool_use.py) | [notes](notes/day08.md) |
 | 09 | Multiple tools & tool choice | [`day09_multiple_tools.py`](day09_multiple_tools.py) | [notes](notes/day09.md) |
+| 10 | Tool Runner / agentic loop | [`day10_tool_runner.py`](day10_tool_runner.py) | [notes](notes/day10.md) |
