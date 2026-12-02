@@ -16,7 +16,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 ## Track 2 — Tools & agents
 - [x] Day 08 — Tool use: a single calculator tool
 - [x] Day 09 — Multiple tools & tool choice
-- [ ] Day 10 — Tool Runner / agentic loop
+- [x] Day 10 — Tool Runner / agentic loop
 - [ ] Day 11 — A small research agent with web-style tools (mocked)
 - [ ] Day 12 — Vision: describing and extracting from images
 - [ ] Day 13 — PDF / document input
