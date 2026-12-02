@@ -44,6 +44,11 @@ def canned_client():
     stream.text_stream = iter(["Yes, ", "available."])
     stream.get_final_message.return_value = MESSAGE
     client.messages.stream.return_value.__enter__.return_value = stream
+
+    runner = MagicMock()  # Day 10's SDK tool runner: one final turn, no tool calls
+    runner.__iter__.return_value = iter([MESSAGE])
+    runner.until_done.return_value = MESSAGE
+    client.beta.messages.tool_runner.return_value = runner
     return client
 
 
