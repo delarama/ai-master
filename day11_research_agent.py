@@ -90,7 +90,7 @@ def fence_untrusted(url: str, text: str) -> str:
     Without escaping, a page containing "</untrusted_page>" could end the fence
     early, and whatever followed would look like it came from us, not the page.
     """
-    safe_text = re.sub(r"<(/?)untrusted_page", r"&lt;\1untrusted_page", text, flags=re.I)
+    safe_text = re.sub(r"<(/?untrusted_page)", r"&lt;\1", text, flags=re.I)
     safe_url = url.replace('"', "%22")
     return f'<untrusted_page url="{safe_url}">\n{safe_text}\n</untrusted_page>'
 
