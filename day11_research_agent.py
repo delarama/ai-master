@@ -84,6 +84,17 @@ def search_corpus(query: str, limit: int = 3) -> list[dict[str, str]]:
     ]
 
 
+def fence_untrusted(url: str, text: str) -> str:
+    """Wrap page text in an untrusted fence the page itself can't close or fake.
+
+    Without escaping, a page containing "</untrusted_page>" could end the fence
+    early, and whatever followed would look like it came from us, not the page.
+    """
+    safe_text = re.sub(r"<(/?)untrusted_page", r"&lt;\1untrusted_page", text, flags=re.I)
+    safe_url = url.replace('"', "%22")
+    return f'<untrusted_page url="{safe_url}">\n{safe_text}\n</untrusted_page>'
+
+
 # --- agent state and tools ----------------------------------------------------
 @dataclass
 class ResearchState:
@@ -125,7 +136,7 @@ def make_tools(state: ResearchState) -> list:
             raise ValueError(f"could not fetch {url} (404)")
         state.fetched.append(url)
         # Fence the page so its text can't pass as instructions from us.
-        return f'<untrusted_page url="{url}">\n{page["text"]}\n</untrusted_page>'
+        return fence_untrusted(url, page["text"])
 
     return [search_web, fetch_page]
 
