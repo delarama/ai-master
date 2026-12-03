@@ -4,41 +4,10 @@ execution and tool_result formatting are all exercised without an API key."""
 
 import json
 
-import anthropic
-import httpx2
 import pytest
-from anthropic import DefaultHttpxClient
+from sdk_fake import api_message, offline_client, tool_use
 
 from day10_tool_runner import TOOLS, calculator, market_value, run_with_tool_runner, vehicle_history
-
-
-def api_message(id_, content, stop_reason):
-    return {
-        "id": id_,
-        "type": "message",
-        "role": "assistant",
-        "model": "claude-sonnet-5-5",
-        "content": content,
-        "stop_reason": stop_reason,
-        "stop_sequence": None,
-        "usage": {"input_tokens": 10, "output_tokens": 5},
-    }
-
-
-def tool_use(id_, name, **tool_input):
-    return {"type": "tool_use", "id": id_, "name": name, "input": tool_input}
-
-
-def offline_client(replies):
-    """A real Anthropic client whose HTTP layer replays `replies` and records requests."""
-    sent = []
-
-    def handler(request):
-        sent.append(json.loads(request.content))
-        return httpx2.Response(200, json=replies[len(sent) - 1])
-
-    http = DefaultHttpxClient(transport=httpx2.MockTransport(handler))
-    return anthropic.Anthropic(api_key="test-key", http_client=http, max_retries=0), sent
 
 
 def test_tool_schemas_come_from_type_hints_and_docstrings():
