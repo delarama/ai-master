@@ -24,10 +24,9 @@ import anthropic
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    final_answer,
     friendly_api_errors,
     make_client,
-    response_text,
-    stop_warning,
 )
 
 QUESTION = (
@@ -136,10 +135,7 @@ def run_tool_loop(
     for turn in range(1, max_turns + 1):
         response = client.messages.create(**request, tools=tools, messages=messages)
         if response.stop_reason != "tool_use":
-            answer = response_text(response)
-            if warning := stop_warning(response.stop_reason):
-                answer = f"{answer}\n[warning: {warning}]"
-            return ToolRun(answer, calls, turn)
+            return ToolRun(final_answer(response), calls, turn)
 
         # Keep the full assistant content (thinking + tool_use blocks), not just text.
         messages.append({"role": "assistant", "content": response.content})

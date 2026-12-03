@@ -14,9 +14,15 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 8 | Tool inputs come from the model, so `eval()` on them is arbitrary code execution. | Day 08 calculator. | Walk the `ast` and allow only numbers and arithmetic operators. |
 | 9 | An exception inside a tool ends the whole conversation unless you catch it. `1e308 ** 2` raised `OverflowError`. | Day 08 tool loop. | Catch failures in the tool runner and return `is_error: true` results; the model can retry. |
 | 10 | Floats leak noise (`19715.000000000004`) and `inf` into tool results, and the model repeats them. | Day 08 results. | Format numbers (`:.12g`) and reject non-finite values. |
+| 11 | A hard-coded "current year" makes results silently wrong a year later. | Day 09 depreciation. | Use `date.today()`, injectable for tests. |
+| 12 | GitHub occasionally starts **no** CI run for a push, and a `pull_request` run that never existed can't be re-run. | Day 10's PR sat unmerged. | `workflow_dispatch` in CI for a manual start; automation checks that a run exists before waiting on it. |
+| 13 | Agents cite pages they only saw as a search snippet, or never saw at all. | Day 11 research agent. | Record what was fetched and check each `[url]` citation against it. |
+| 14 | Fetched text can contain your own delimiter (`</untrusted_page>`) and escape the "untrusted" fence. | Day 11 page fencing. | Escape tag-like text inside fenced content and encode attribute values. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
 - Mock at the boundary, but keep the boundary's real shape (autospec).
 - Keep prices, model IDs and limits as dated constants in one place.
 - Treat everything a model sends to a tool as untrusted input, and never let a tool crash the loop.
+- Treat everything a tool brings back from outside as untrusted too, and make sure it can't break out of its fence.
+- Verify an agent's claims against its own record of what it did.
