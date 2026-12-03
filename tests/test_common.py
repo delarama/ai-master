@@ -83,3 +83,16 @@ def test_friendly_api_errors_explains_status_errors(cls, status, message):
 def test_stop_warning(stop_reason, expected):
     warning = common.stop_warning(stop_reason)
     assert warning is None if expected is None else expected in warning
+
+
+def test_final_answer_appends_warning_only_when_needed():
+    from types import SimpleNamespace
+
+    def message(stop_reason):
+        return SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="Answer")], stop_reason=stop_reason
+        )
+
+    assert common.final_answer(message("end_turn")) == "Answer"
+    cut_off = common.final_answer(message("max_tokens"))
+    assert cut_off.startswith("Answer\n[warning: Reply was cut off")

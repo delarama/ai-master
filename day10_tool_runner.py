@@ -22,10 +22,9 @@ from anthropic import beta_tool
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    final_answer,
     friendly_api_errors,
     make_client,
-    response_text,
-    stop_warning,
 )
 from day08_tool_use import calculate, format_number
 from day09_multiple_tools import QUESTION
@@ -91,10 +90,7 @@ def run_with_tool_runner(
     run = AgentRun(answer="")
     for message in runner:  # one assistant message per turn
         run.turns.append([b.name for b in message.content if b.type == "tool_use"])
-    final = runner.until_done()
-    run.answer = response_text(final)
-    if warning := stop_warning(final.stop_reason):
-        run.answer = f"{run.answer}\n[warning: {warning}]"
+    run.answer = final_answer(runner.until_done())
     return run
 
 
