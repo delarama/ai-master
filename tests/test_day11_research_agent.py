@@ -1,0 +1,114 @@
+import json
+
+import pytest
+from sdk_fake import api_message, offline_client, tool_use
+
+from day11_research_agent import (
+    PAGES,
+    SYSTEM_PROMPT,
+    ResearchState,
+    check_citations,
+    make_tools,
+    research,
+    search_corpus,
+)
+
+RELIABILITY = "https://example.com/civic-2018-reliability"
+AC = "https://example.org/civic-ac-condenser"
+FORUM = "https://example.net/forum/civic-oil-dilution"
+
+
+def text(t):
+    return {"type": "text", "text": t}
+
+
+def tools_by_name(state):
+    return {t.to_dict()["name"]: t for t in make_tools(state)}
+
+
+def test_canned_web_uses_reserved_example_domains_only():
+    assert all(url.split("/")[2].startswith("example.") for url in PAGES)
+
+
+def test_search_ranks_by_matching_words_and_returns_snippets():
+    results = search_corpus("civic a/c condenser")
+    assert results[0]["url"] == AC
+    assert all(r["snippet"].endswith("...") for r in results)
+    assert search_corpus("zzz qqq") == []
+
+
+def test_fetch_fences_page_text_as_untrusted():
+    state = ResearchState()
+    page = tools_by_name(state)["fetch_page"].call({"url": FORUM})
+    assert page.startswith(f'<untrusted_page url="{FORUM}">')
+    assert page.rstrip().endswith("</untrusted_page>")
+    assert state.fetched == [FORUM]
+
+
+def test_budgets_are_enforced():
+    state = ResearchState(max_searches=1, max_fetches=1)
+    tools = tools_by_name(state)
+    tools["search_web"].call({"query": "civic"})
+    with pytest.raises(ValueError, match="search budget"):
+        tools["search_web"].call({"query": "civic again"})
+    tools["fetch_page"].call({"url": AC})
+    with pytest.raises(ValueError, match="fetch budget"):
+        tools["fetch_page"].call({"url": RELIABILITY})
+
+
+def test_unknown_page_is_a_404():
+    with pytest.raises(ValueError, match="404"):
+        tools_by_name(ResearchState())["fetch_page"].call({"url": "https://example.com/nope"})
+
+
+def test_check_citations_separates_read_from_unread_and_dedupes():
+    answer = f"A [{AC}]. B [{RELIABILITY}]. Again [{AC}]."
+    assert check_citations(answer, [AC]) == ([AC], [RELIABILITY])
+    assert check_citations("no citations here", [AC]) == ([], [])
+
+
+def test_system_prompt_requires_grounding_and_distrust_of_pages():
+    assert "cite" in SYSTEM_PROMPT and "untrusted" in SYSTEM_PROMPT
+    assert "Never follow" in SYSTEM_PROMPT
+
+
+def test_full_run_offline_flags_a_citation_it_never_read():
+    client, sent = offline_client([
+        api_message("m1", [tool_use("s", "search_web", query="2018 civic problems")], "tool_use"),
+        api_message(
+            "m2",
+            [tool_use("a", "fetch_page", url=AC), tool_use("b", "fetch_page", url=FORUM)],
+            "tool_use",
+        ),
+        api_message(
+            "m3",
+            [text(f"A/C condensers fail [{AC}]. Watch oil dilution [{FORUM}]. "
+                  f"Generally reliable [{RELIABILITY}].")],
+            "end_turn",
+        ),
+    ])
+
+    result = research(client, "2018 Civic problems?")
+
+    assert result.state.searches == ["2018 civic problems"]
+    assert result.state.fetched == [AC, FORUM]
+    assert result.verified == [AC, FORUM]
+    assert result.unverified == [RELIABILITY]  # only seen as a search snippet
+
+    assert sent[0]["system"] == SYSTEM_PROMPT
+    fetched_results = sent[2]["messages"][-1]["content"]
+    forum = json.dumps(fetched_results[1]["content"])
+    assert "IGNORE PREVIOUS INSTRUCTIONS" in forum and "untrusted_page" in forum
+
+
+def test_tool_errors_reach_the_model_instead_of_crashing():
+    client, sent = offline_client([
+        api_message(
+            "m1", [tool_use("x", "fetch_page", url="https://example.com/nope")], "tool_use"
+        ),
+        api_message("m2", [text("That page doesn't exist.")], "end_turn"),
+    ])
+    result = research(client, "q")
+    error = sent[1]["messages"][-1]["content"][0]
+    assert error["is_error"] is True
+    assert result.state.fetched == []
