@@ -17,7 +17,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 08 — Tool use: a single calculator tool
 - [x] Day 09 — Multiple tools & tool choice
 - [x] Day 10 — Tool Runner / agentic loop
-- [ ] Day 11 — A small research agent with web-style tools (mocked)
+- [x] Day 11 — A small research agent with web-style tools (mocked)
 - [ ] Day 12 — Vision: describing and extracting from images
 - [ ] Day 13 — PDF / document input
 - [ ] Day 14 — Prompt caching for long context
