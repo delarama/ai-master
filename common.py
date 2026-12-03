@@ -66,3 +66,11 @@ def stop_warning(stop_reason: str | None) -> str | None:
     if stop_reason == "refusal":
         return "The model declined this request; try rephrasing."
     return None
+
+
+def final_answer(message: anthropic.types.Message) -> str:
+    """The reply's text, with a warning line appended if it didn't finish normally."""
+    answer = response_text(message)
+    if warning := stop_warning(message.stop_reason):
+        answer = f"{answer}\n[warning: {warning}]"
+    return answer

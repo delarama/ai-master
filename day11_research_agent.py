@@ -25,10 +25,9 @@ from anthropic import beta_tool
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    final_answer,
     friendly_api_errors,
     make_client,
-    response_text,
-    stop_warning,
 )
 
 QUESTION = (
@@ -174,10 +173,7 @@ def research(
         max_iterations=max_iterations,
         messages=[{"role": "user", "content": question}],
     )
-    final = runner.until_done()
-    answer = response_text(final)
-    if warning := stop_warning(final.stop_reason):
-        answer = f"{answer}\n[warning: {warning}]"
+    answer = final_answer(runner.until_done())
     verified, unverified = check_citations(answer, state.fetched)
     return ResearchResult(answer, state, verified, unverified)
 
