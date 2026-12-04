@@ -73,7 +73,7 @@ def vehicle_history(vin: str) -> dict[str, Any]:
 # --- tool registry ------------------------------------------------------------
 @dataclass(frozen=True)
 class Tool:
-    definition: dict[str, Any]
+    definition: anthropic.types.ToolParam
     handler: Callable[..., Any]
 
 
@@ -131,7 +131,7 @@ def dispatch(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
 def run_agent(
     client: anthropic.Anthropic,
     question: str,
-    tool_choice: dict[str, Any] | None = None,
+    tool_choice: anthropic.types.ToolChoiceParam | None = None,
     max_turns: int = 8,
 ) -> ToolRun:
     """Answer `question` with every tool in the registry (loop: Day 08's run_tool_loop)."""
@@ -148,11 +148,12 @@ def run_agent(
 if __name__ == "__main__":
     with friendly_api_errors():
         client = make_client()
-        for label, choice in [
+        choices: list[tuple[str, anthropic.types.ToolChoiceParam]] = [
             ("auto (parallel allowed)", {"type": "auto"}),
             ("auto, one call per turn", {"type": "auto", "disable_parallel_tool_use": True}),
             ("none (no tools)", {"type": "none"}),
-        ]:
+        ]
+        for label, choice in choices:
             result = run_agent(client, QUESTION, tool_choice=choice)
             print(f"=== tool_choice: {label} — {result.turns} turn(s), calls: {result.calls}")
             print(result.answer, end="\n\n")

@@ -21,7 +21,7 @@ from common import (
     response_text,
 )
 
-Message = dict[str, str]
+Message = anthropic.types.MessageParam
 
 
 @dataclass

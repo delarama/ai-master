@@ -3,6 +3,7 @@
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any, Protocol
 
 import anthropic
 from dotenv import load_dotenv
@@ -54,7 +55,17 @@ def friendly_api_errors() -> Iterator[None]:
         raise SystemExit("Could not reach the Anthropic API: check your connection.") from exc
 
 
-def response_text(message: anthropic.types.Message) -> str:
+class ReplyLike(Protocol):
+    """Anything shaped like an API reply: Message, BetaMessage, or the Tool Runner's messages."""
+
+    @property
+    def content(self) -> Any: ...
+
+    @property
+    def stop_reason(self) -> Any: ...
+
+
+def response_text(message: ReplyLike) -> str:
     """Join the text blocks of a response, skipping other block types (thinking, tool use)."""
     return "".join(block.text for block in message.content if block.type == "text")
 
@@ -68,7 +79,7 @@ def stop_warning(stop_reason: str | None) -> str | None:
     return None
 
 
-def final_answer(message: anthropic.types.Message) -> str:
+def final_answer(message: ReplyLike) -> str:
     """The reply's text, with a warning line appended if it didn't finish normally."""
     answer = response_text(message)
     if warning := stop_warning(message.stop_reason):

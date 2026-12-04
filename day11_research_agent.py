@@ -18,9 +18,11 @@ is deterministic and runs without network access (apart from the Claude API).
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 import anthropic
 from anthropic import beta_tool
+from anthropic.lib.tools import BetaFunctionTool
 
 from common import (
     DEFAULT_MAX_TOKENS,
@@ -103,7 +105,7 @@ class ResearchState:
     fetched: list[str] = field(default_factory=list)
 
 
-def make_tools(state: ResearchState) -> list:
+def make_tools(state: ResearchState) -> list[BetaFunctionTool[Any]]:
     """Tools bound to one run's state, so budgets and fetch history are per run."""
 
     @beta_tool
