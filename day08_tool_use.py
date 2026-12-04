@@ -35,7 +35,7 @@ QUESTION = (
     "and what percentage of my purchase price am I getting back?"
 )
 
-CALCULATOR_TOOL: dict[str, Any] = {
+CALCULATOR_TOOL: anthropic.types.ToolParam = {
     "name": "calculator",
     "description": (
         "Evaluate an arithmetic expression exactly. Supports + - * / // % ** and "
@@ -51,7 +51,7 @@ CALCULATOR_TOOL: dict[str, Any] = {
     },
 }
 
-_OPERATORS = {
+_OPERATORS: dict[type[ast.AST], Callable[..., float]] = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
     ast.Mult: operator.mul,
@@ -68,8 +68,11 @@ def calculate(expression: str) -> float:
     """Safely evaluate an arithmetic expression; raises ValueError on anything else."""
 
     def walk(node: ast.AST) -> float:
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-            return node.value
+        value = getattr(node, "value", None)
+        if isinstance(node, ast.Constant) and isinstance(value, (int, float)):
+            if isinstance(value, bool):  # True/False are ints in Python; not numbers here
+                raise ValueError("booleans are not numbers")
+            return value
         if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
             left, right = walk(node.left), walk(node.right)
             if isinstance(node.op, ast.Pow) and abs(right) > 100:
@@ -117,9 +120,9 @@ class ToolRun:
 def run_tool_loop(
     client: anthropic.Anthropic,
     question: str,
-    tools: list[dict[str, Any]],
+    tools: list[anthropic.types.ToolParam],
     dispatch: Callable[[str, dict[str, Any]], dict[str, Any]],
-    tool_choice: dict[str, Any] | None = None,
+    tool_choice: anthropic.types.ToolChoiceParam | None = None,
     max_turns: int = 8,
 ) -> ToolRun:
     """The generic tool loop: call, run requested tools via `dispatch`, repeat until done.
@@ -127,7 +130,7 @@ def run_tool_loop(
     `dispatch(name, input)` must return a tool_result block (without tool_use_id).
     Day 09 reuses this with a bigger tool set.
     """
-    messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
+    messages: list[anthropic.types.MessageParam] = [{"role": "user", "content": question}]
     calls: list[str] = []
     request: dict[str, Any] = {"model": DEFAULT_MODEL, "max_tokens": DEFAULT_MAX_TOKENS}
     if tool_choice:
@@ -139,7 +142,7 @@ def run_tool_loop(
 
         # Keep the full assistant content (thinking + tool_use blocks), not just text.
         messages.append({"role": "assistant", "content": response.content})
-        results = []
+        results: list[Any] = []
         for block in response.content:
             if block.type == "tool_use":
                 calls.append(block.name)

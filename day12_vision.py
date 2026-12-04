@@ -22,7 +22,7 @@ import struct
 import sys
 import zlib
 from pathlib import Path
-from typing import Any
+from typing import Literal
 
 import anthropic
 from pydantic import BaseModel, Field
@@ -35,10 +35,12 @@ from common import (
     response_text,
 )
 
+MediaType = Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
+
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # per-image API limit for base64 images
 
 # Leading bytes ("magic numbers") identify the format regardless of file name.
-_SIGNATURES = [
+_SIGNATURES: list[tuple[bytes, MediaType]] = [
     (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"),
     (b"GIF87a", "image/gif"),
@@ -46,7 +48,7 @@ _SIGNATURES = [
 ]
 
 
-def detect_media_type(data: bytes) -> str:
+def detect_media_type(data: bytes) -> MediaType:
     """The image's real media type from its bytes; ValueError if unsupported."""
     for signature, media_type in _SIGNATURES:
         if data.startswith(signature):
@@ -56,7 +58,7 @@ def detect_media_type(data: bytes) -> str:
     raise ValueError("unsupported image format (use PNG, JPEG, GIF or WebP)")
 
 
-def image_block(data: bytes) -> dict[str, Any]:
+def image_block(data: bytes) -> anthropic.types.ImageBlockParam:
     """Validate image bytes and wrap them as a base64 image content block."""
     if len(data) > MAX_IMAGE_BYTES:
         raise ValueError(
