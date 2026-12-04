@@ -15,9 +15,11 @@ Write the loop yourself only when you need control the runner doesn't give you.
 
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
 import anthropic
 from anthropic import beta_tool
+from anthropic.lib.tools import BetaFunctionTool
 
 from common import (
     DEFAULT_MAX_TOKENS,
@@ -67,7 +69,7 @@ def calculator(expression: str) -> str:
     return format_number(calculate(expression))
 
 
-TOOLS = [market_value, vehicle_history, calculator]
+TOOLS: list[BetaFunctionTool[Any]] = [market_value, vehicle_history, calculator]
 
 
 @dataclass
