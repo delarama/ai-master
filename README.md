@@ -35,3 +35,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 09 | Multiple tools & tool choice | [`day09_multiple_tools.py`](day09_multiple_tools.py) | [notes](notes/day09.md) |
 | 10 | Tool Runner / agentic loop | [`day10_tool_runner.py`](day10_tool_runner.py) | [notes](notes/day10.md) |
 | 11 | Research agent (mocked web tools) | [`day11_research_agent.py`](day11_research_agent.py) | [notes](notes/day11.md) |
+| 12 | Vision: describe & extract from images | [`day12_vision.py`](day12_vision.py) | [notes](notes/day12.md) |

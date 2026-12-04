@@ -1,0 +1,154 @@
+"""Day 12 — Vision: describing and extracting from images.
+
+Images go in a user message as an `image` content block, before the text that
+asks about them. Two jobs:
+
+1. **Describe**: free-text description of a photo.
+2. **Extract**: read specific fields off an image (here, a car dashboard: the
+   odometer, fuel level and warning lights) into a typed object with Day 06's
+   `messages.parse`, with nulls for anything not visible.
+
+The checks before sending matter as much as the call: detect the real format
+from the file's bytes (not its extension), and reject unsupported types and
+oversized files locally instead of paying for a failed request.
+
+Usage:
+    python day12_vision.py photo.jpg     # describe + extract from your photo
+    python day12_vision.py               # describe a generated test image
+"""
+
+import base64
+import struct
+import sys
+import zlib
+from pathlib import Path
+from typing import Any
+
+import anthropic
+from pydantic import BaseModel, Field
+
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    friendly_api_errors,
+    make_client,
+    response_text,
+)
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # per-image API limit for base64 images
+
+# Leading bytes ("magic numbers") identify the format regardless of file name.
+_SIGNATURES = [
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+]
+
+
+def detect_media_type(data: bytes) -> str:
+    """The image's real media type from its bytes; ValueError if unsupported."""
+    for signature, media_type in _SIGNATURES:
+        if data.startswith(signature):
+            return media_type
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    raise ValueError("unsupported image format (use PNG, JPEG, GIF or WebP)")
+
+
+def image_block(data: bytes) -> dict[str, Any]:
+    """Validate image bytes and wrap them as a base64 image content block."""
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError(
+            f"image is {len(data) / 1_048_576:.1f} MB; resize it under "
+            f"{MAX_IMAGE_BYTES // 1_048_576} MB (about 1568 px on the long edge is plenty)"
+        )
+    return {
+        "type": "image",
+        "source": {
+            "type": "base64",
+            "media_type": detect_media_type(data),
+            "data": base64.standard_b64encode(data).decode("ascii"),
+        },
+    }
+
+
+def make_test_png(width: int = 120, height: int = 40) -> bytes:
+    """A tiny PNG of red, green and blue stripes, so the demo runs without a photo."""
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        body = kind + payload
+        return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body))
+
+    colours = [(220, 40, 40), (40, 170, 70), (40, 80, 220)]
+    rows = b"".join(
+        b"\x00" + b"".join(bytes(colours[x * 3 // width]) for x in range(width))
+        for _ in range(height)
+    )
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit RGB
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+def describe_image(client: anthropic.Anthropic, data: bytes) -> str:
+    """Free-text description of an image."""
+    response = client.messages.create(
+        model=DEFAULT_MODEL,
+        max_tokens=DEFAULT_MAX_TOKENS,
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    image_block(data),  # image first, then the question
+                    {"type": "text", "text": "Describe this image in two or three sentences."},
+                ],
+            }
+        ],
+    )
+    return response_text(response)
+
+
+class DashboardReading(BaseModel):
+    """What to read off a photo of a car's instrument cluster."""
+
+    odometer_km: int | None = Field(
+        description="Odometer in km (convert miles); null if unreadable"
+    )
+    fuel_level_percent: int | None = Field(description="Approximate fuel level 0-100, or null")
+    warning_lights: list[str] = Field(description="Names of any lit warning lights")
+    is_dashboard: bool = Field(description="False if the image isn't a car dashboard at all")
+
+
+def extract_dashboard(client: anthropic.Anthropic, data: bytes) -> DashboardReading:
+    """Read structured fields from a dashboard photo (Day 06's parse, now with an image)."""
+    response = client.messages.parse(
+        model=DEFAULT_MODEL,
+        max_tokens=DEFAULT_MAX_TOKENS,
+        system="Read only what is visible. Use null rather than guessing.",
+        messages=[
+            {
+                "role": "user",
+                "content": [image_block(data), {"type": "text", "text": "Read this dashboard."}],
+            }
+        ],
+        output_format=DashboardReading,
+    )
+    if response.parsed_output is None:
+        raise ValueError(f"No reading returned (stop_reason={response.stop_reason})")
+    return response.parsed_output
+
+
+if __name__ == "__main__":
+    with friendly_api_errors():
+        client = make_client()
+        if len(sys.argv) > 1:
+            image = Path(sys.argv[1]).read_bytes()
+            print(describe_image(client, image))
+            print(extract_dashboard(client, image).model_dump_json(indent=2))
+        else:
+            print("No image given; describing a generated test image.\n")
+            print(describe_image(client, make_test_png()))
