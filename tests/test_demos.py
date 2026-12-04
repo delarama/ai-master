@@ -60,6 +60,7 @@ def test_every_day_script_is_covered():
 def test_demo_runs_end_to_end(script, monkeypatch, capsys):
     client = canned_client()
     monkeypatch.setattr(common, "make_client", lambda: client)
+    monkeypatch.setattr("sys.argv", [script])  # run as `python dayNN_x.py`, not with pytest's args
     typed = iter(["Would you take $15,000?", ""])  # Day 03 chats once, then exits on empty input
     monkeypatch.setattr("builtins.input", lambda _: next(typed))
 
