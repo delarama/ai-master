@@ -15,7 +15,7 @@ cp .env.example .env   # then paste your key into .env
 ## Development
 ```bash
 make install   # runtime + dev dependencies
-make check     # ruff lint + pytest with coverage (mocked, no API key needed)
+make check     # ruff lint + mypy type check + pytest with coverage (no API key needed)
 ```
 Shared setup lives in [`common.py`](common.py). Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint and tests on every pull request.
 

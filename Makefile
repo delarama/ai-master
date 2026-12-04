@@ -1,5 +1,5 @@
 # Common dev commands. Run `make check` before pushing; CI runs the same steps.
-.PHONY: install lint test check
+.PHONY: install lint typecheck test check
 
 install:
 	pip install -r requirements.txt -r requirements-dev.txt
@@ -7,7 +7,10 @@ install:
 lint:
 	ruff check .
 
+typecheck:
+	mypy
+
 test:
 	pytest -q
 
-check: lint test
+check: lint typecheck test

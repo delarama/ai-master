@@ -114,3 +114,8 @@ def test_run_tool_loop_omits_tool_choice_unless_given():
     run = run_tool_loop(client, "q", [CALCULATOR_TOOL], run_tool)
     assert "tool_choice" not in client.messages.create.call_args.kwargs
     assert (run.answer, run.calls, run.turns) == ("done", [], 1)
+
+
+def test_calculate_rejects_booleans():
+    with pytest.raises(ValueError):
+        calculate("True + 1")
