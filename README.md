@@ -36,3 +36,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 10 | Tool Runner / agentic loop | [`day10_tool_runner.py`](day10_tool_runner.py) | [notes](notes/day10.md) |
 | 11 | Research agent (mocked web tools) | [`day11_research_agent.py`](day11_research_agent.py) | [notes](notes/day11.md) |
 | 12 | Vision: describe & extract from images | [`day12_vision.py`](day12_vision.py) | [notes](notes/day12.md) |
+| 13 | PDF / document input with citations | [`day13_documents.py`](day13_documents.py) | [notes](notes/day13.md) |
