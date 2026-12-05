@@ -103,3 +103,34 @@ def test_dashboard_fields_are_nullable_where_unreadable():
     schema = DashboardReading.model_json_schema()["properties"]
     assert {"type": "null"} in schema["odometer_km"]["anyOf"]
     assert {"type": "null"} in schema["fuel_level_percent"]["anyOf"]
+
+
+def jpeg_header(width, height, sof=0xC0):
+    """Just enough JPEG: SOI, an APP0 segment, then a start-of-frame with the size."""
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00" + b"\x00" * 9
+    sof_segment = b"\xff" + bytes([sof]) + struct.pack(">HBHH", 17, 8, height, width)
+    return b"\xff\xd8" + app0 + sof_segment + b"\x00" * 16
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (make_test_png(30, 7), (30, 7)),
+        (b"GIF89a" + struct.pack("<HH", 64, 48) + b"\x00" * 8, (64, 48)),
+        (jpeg_header(321, 123), (321, 123)),
+        (jpeg_header(1600, 900, sof=0xC2), (1600, 900)),  # progressive JPEG
+        (b"RIFF\x00\x00\x00\x00WEBPVP8 ", None),  # not parsed: no size check, still allowed
+    ],
+)
+def test_image_size_reads_headers(data, expected):
+    from day12_vision import image_size
+
+    assert image_size(data) == expected
+
+
+def test_images_over_8000px_are_rejected():
+    with pytest.raises(ValueError, match="8001x1 px"):
+        image_block(make_test_png(8001, 1))
+    with pytest.raises(ValueError, match="limit is 8000 px"):
+        image_block(jpeg_header(100, 9000))
+    assert image_block(make_test_png(8000, 1))["type"] == "image"

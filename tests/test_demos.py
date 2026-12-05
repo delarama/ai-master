@@ -67,3 +67,35 @@ def test_demo_runs_end_to_end(script, monkeypatch, capsys):
     runpy.run_path(str(ROOT / script), run_name="__main__")
 
     assert capsys.readouterr().out.strip(), f"{script} printed nothing"
+
+
+@pytest.mark.parametrize(
+    ("script", "make_file", "suffix", "expected_type"),
+    [
+        ("day12_vision.py", "png", ".png", "image"),
+        ("day13_documents.py", "pdf", ".pdf", "document"),
+    ],
+)
+def test_demo_reads_a_file_given_on_the_command_line(
+    script, make_file, suffix, expected_type, monkeypatch, capsys, tmp_path
+):
+    from day12_vision import DashboardReading, make_test_png
+    from day13_documents import SAMPLE_REPORT, make_test_pdf
+
+    path = tmp_path / f"user_file{suffix}"
+    path.write_bytes(make_test_png() if make_file == "png" else make_test_pdf(SAMPLE_REPORT))
+    client = canned_client()
+    client.messages.parse.return_value = SimpleNamespace(
+        parsed_output=DashboardReading(
+            odometer_km=1, fuel_level_percent=50, warning_lights=[], is_dashboard=True
+        ),
+        stop_reason="end_turn",
+    )
+    monkeypatch.setattr(common, "make_client", lambda: client)
+    monkeypatch.setattr("sys.argv", [script, str(path)])
+
+    runpy.run_path(str(ROOT / script), run_name="__main__")
+
+    assert capsys.readouterr().out.strip()
+    sent = client.messages.create.call_args.kwargs["messages"][0]["content"][0]
+    assert sent["type"] == expected_type  # the user's file was attached, not the sample
