@@ -18,6 +18,8 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 12 | GitHub occasionally starts **no** CI run for a push, and a `pull_request` run that never existed can't be re-run. | Day 10's PR sat unmerged. | `workflow_dispatch` in CI for a manual start; automation checks that a run exists before waiting on it. |
 | 13 | Agents cite pages they only saw as a search snippet, or never saw at all. | Day 11 research agent. | Record what was fetched and check each `[url]` citation against it. |
 | 14 | Fetched text can contain your own delimiter (`</untrusted_page>`) and escape the "untrusted" fence. | Day 11 page fencing. | Escape tag-like text inside fenced content and encode attribute values. |
+| 15 | `pytest -q \| tail -1 && git commit` commits even when tests fail: a pipeline's exit status is the **last** command's (`tail`), not pytest's. | One upkeep commit landed with a failing test. | `set -o pipefail` in scripts, or use `make check`, which fails properly. |
+| 16 | The API rejects images over 8000 px per side, but a small file can still be that big. | Day 12 checked bytes, not pixels. | Read width/height from the file header (`image_size()`) and check both limits locally. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
