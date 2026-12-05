@@ -38,6 +38,7 @@ from common import (
 MediaType = Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # per-image API limit for base64 images
+MAX_IMAGE_SIDE = 8000  # pixels; larger images are rejected by the API
 
 # Leading bytes ("magic numbers") identify the format regardless of file name.
 _SIGNATURES: list[tuple[bytes, MediaType]] = [
@@ -58,6 +59,28 @@ def detect_media_type(data: bytes) -> MediaType:
     raise ValueError("unsupported image format (use PNG, JPEG, GIF or WebP)")
 
 
+def image_size(data: bytes) -> tuple[int, int] | None:
+    """(width, height) read from the file header, or None if it can't be read cheaply."""
+    if data.startswith(b"\x89PNG") and data[12:16] == b"IHDR":
+        width, height = struct.unpack(">II", data[16:24])
+        return width, height
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        width, height = struct.unpack("<HH", data[6:10])
+        return width, height
+    if data.startswith(b"\xff\xd8"):
+        # Walk JPEG segments to the start-of-frame marker, which holds the size.
+        pos = 2
+        while pos + 9 < len(data):
+            if data[pos] != 0xFF:
+                return None
+            marker, length = data[pos + 1], struct.unpack(">H", data[pos + 2 : pos + 4])[0]
+            if marker in (0xC0, 0xC1, 0xC2):
+                height, width = struct.unpack(">HH", data[pos + 5 : pos + 9])
+                return width, height
+            pos += 2 + length
+    return None
+
+
 def image_block(data: bytes) -> anthropic.types.ImageBlockParam:
     """Validate image bytes and wrap them as a base64 image content block."""
     if len(data) > MAX_IMAGE_BYTES:
@@ -65,11 +88,18 @@ def image_block(data: bytes) -> anthropic.types.ImageBlockParam:
             f"image is {len(data) / 1_048_576:.1f} MB; resize it under "
             f"{MAX_IMAGE_BYTES // 1_048_576} MB (about 1568 px on the long edge is plenty)"
         )
+    media_type = detect_media_type(data)
+    size = image_size(data)
+    if size and max(size) > MAX_IMAGE_SIDE:
+        raise ValueError(
+            f"image is {size[0]}x{size[1]} px; the API limit is {MAX_IMAGE_SIDE} px per side "
+            "(about 1568 px on the long edge is plenty)"
+        )
     return {
         "type": "image",
         "source": {
             "type": "base64",
-            "media_type": detect_media_type(data),
+            "media_type": media_type,
             "data": base64.standard_b64encode(data).decode("ascii"),
         },
     }
