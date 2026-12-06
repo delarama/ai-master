@@ -19,7 +19,9 @@ from day06_structured_output import CarListing
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = sorted(p.name for p in ROOT.glob("day[0-9][0-9]_*.py"))
 
-USAGE = SimpleNamespace(input_tokens=120, output_tokens=40)
+USAGE = SimpleNamespace(  # same fields as a real anthropic Usage object
+    input_tokens=120, output_tokens=40, cache_creation_input_tokens=0, cache_read_input_tokens=0
+)
 MESSAGE = SimpleNamespace(
     content=[SimpleNamespace(type="text", text="Yes, it's available. $17,500.")],
     stop_reason="end_turn",
