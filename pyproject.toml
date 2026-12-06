@@ -15,6 +15,6 @@ omit = ["tests/*"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["common.py", "day*.py"]
+files = ["common.py", "pricing.py", "day*.py"]
 ignore_missing_imports = true
 warn_unused_ignores = true

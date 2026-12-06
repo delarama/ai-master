@@ -4,11 +4,9 @@ Counts the input tokens of a request *before* sending it (free, via
 `messages.count_tokens`), estimates what it would cost on each current model,
 then sends it once and prices the real usage reported in the response.
 
-Prices change: the table below is a dated snapshot, so check
-https://claude.com/pricing before relying on it for budgeting.
+Prices live in `pricing.py`, a dated snapshot shared by every script, so check
+https://claude.com/pricing before relying on them for budgeting.
 """
-
-from dataclasses import dataclass
 
 import anthropic
 
@@ -20,39 +18,13 @@ from common import (
     friendly_api_errors,
     make_client,
 )
-
-PRICES_AS_OF = "2026-11-03"
-
-
-@dataclass(frozen=True)
-class Price:
-    """US dollars per million tokens."""
-
-    input: float
-    output: float
-
-
-# Standard first-party API rates (no caching, batch or fast-mode discounts/premiums).
-PRICES: dict[str, Price] = {
-    "claude-fable-5-2": Price(8.00, 40.00),
-    "claude-opus-5-5": Price(4.00, 20.00),
-    "claude-sonnet-5-5": Price(2.00, 10.00),
-    "claude-haiku-5-5": Price(0.10, 0.50),  # prompts up to 100K tokens
-}
+from pricing import PRICES, PRICES_AS_OF, format_usd, price_for
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int = 0) -> float:
     """Dollar cost of a request with the given token counts on `model`."""
-    try:
-        price = PRICES[model]
-    except KeyError:
-        raise ValueError(f"No price on file for {model!r}; add it to PRICES.") from None
+    price = price_for(model)
     return (input_tokens * price.input + output_tokens * price.output) / 1_000_000
-
-
-def format_usd(amount: float) -> str:
-    """Show tiny amounts readably: $0.000123 rather than $0.00."""
-    return f"${amount:.6f}" if amount < 0.01 else f"${amount:.4f}"
 
 
 def count_input_tokens(client: anthropic.Anthropic, model: str, system: str, user: str) -> int:
