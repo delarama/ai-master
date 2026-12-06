@@ -3,9 +3,7 @@ from types import SimpleNamespace
 import pytest
 from sdk_fake import api_message, offline_client
 
-from day05_token_costs import PRICES
 from day14_prompt_caching import (
-    CACHE_READ_PRICE,
     QUESTIONS,
     ask,
     build_handbook,
@@ -13,6 +11,7 @@ from day14_prompt_caching import (
     check_caching,
     input_cost,
 )
+from pricing import PRICES
 
 
 def usage(uncached, written=0, read=0):
@@ -50,7 +49,8 @@ def test_input_cost_prices_writes_reads_and_uncached_tokens():
     run = [usage(20, written=2000), usage(20, read=2000), usage(20, read=2000)]
     cost = input_cost(run, "claude-sonnet-5-5")
 
-    expected = (60 * base + 2000 * base * 1.25 + 4000 * CACHE_READ_PRICE["claude-sonnet-5-5"]) / 1e6
+    read = PRICES["claude-sonnet-5-5"].cache_read
+    expected = (60 * base + 2000 * base * 1.25 + 4000 * read) / 1e6
     assert cost.with_cache == pytest.approx(expected)
     assert cost.without_cache == pytest.approx(6060 * base / 1e6)
     assert cost.saved_percent > 50  # three questions already more than halve input cost
@@ -62,10 +62,9 @@ def test_single_request_with_a_write_costs_more_than_no_cache():
     assert cost.saved_percent < 0
 
 
-def test_every_priced_model_has_a_cache_read_price():
-    assert set(CACHE_READ_PRICE) == set(PRICES)
-    for model, read in CACHE_READ_PRICE.items():
-        assert read < PRICES[model].input
+def test_cache_reads_are_cheaper_than_input_for_every_model():
+    for price in PRICES.values():
+        assert price.cache_read < price.input
 
 
 @pytest.mark.parametrize(

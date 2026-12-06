@@ -8,6 +8,8 @@
 - After a real call, `response.usage` gives the exact `input_tokens` / `output_tokens` to price.
 
 ## Prices used (per million tokens, as of 2026-11-03)
+The live table is [`pricing.py`](../pricing.py), shared by every script; this copy is for reading.
+
 | Model | Input | Output |
 |---|---|---|
 | claude-fable-5-2 | $8.00 | $40.00 |
@@ -19,4 +21,4 @@
 - Output tokens cost 5× input on every current model, so long answers dominate the bill. Ask for brevity and set sensible `max_tokens`.
 - You can only *count* input in advance; output has to be estimated, so budget with an assumed reply length.
 - Multi-turn chats (Day 03) resend history, so input cost grows every turn; counting tokens shows exactly how fast.
-- Prices change. Keep them in one table with a date, and check the pricing page before relying on them.
+- Prices change. Keep them in one dated table (`pricing.py`) and check the pricing page before relying on them.
