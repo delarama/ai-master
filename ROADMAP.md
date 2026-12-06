@@ -20,7 +20,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 11 — A small research agent with web-style tools (mocked)
 - [x] Day 12 — Vision: describing and extracting from images
 - [x] Day 13 — PDF / document input
-- [ ] Day 14 — Prompt caching for long context
+- [x] Day 14 — Prompt caching for long context
 
 ## Track 3 — Retrieval & evaluation
 - [ ] Day 15 — Embeddings-free keyword retrieval over local notes
