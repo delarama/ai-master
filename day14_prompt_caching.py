@@ -30,16 +30,7 @@ from common import (
     make_client,
     response_text,
 )
-from day05_token_costs import PRICES, format_usd
-
-# Cache pricing relative to the model's base input price. Writes use the 5-minute TTL.
-CACHE_WRITE_MULTIPLIER = 1.25
-CACHE_READ_PRICE: dict[str, float] = {  # USD per million tokens, as of 2026-11-03
-    "claude-fable-5-2": 0.20,
-    "claude-opus-5-5": 0.20,
-    "claude-sonnet-5-5": 0.10,
-    "claude-haiku-5-5": 0.01,  # ~0.1x base, the general rate
-}
+from pricing import CACHE_WRITE_MULTIPLIER, format_usd, price_for
 
 QUESTIONS = [
     "What's the return window, and who pays for the inspection if a car comes back?",
@@ -105,14 +96,14 @@ class CacheCost:
 
 def input_cost(usages: list[Any], model: str = DEFAULT_MODEL) -> CacheCost:
     """Input cost of a run with caching, versus the same tokens all billed at full price."""
-    base = PRICES[model].input
+    price = price_for(model)
+    base, write_multiplier = price.input, CACHE_WRITE_MULTIPLIER["5m"]
     with_cache = without = 0.0
     for u in usages:
         written = u.cache_creation_input_tokens or 0
         read = u.cache_read_input_tokens or 0
         with_cache += (
-            u.input_tokens * base + written * base * CACHE_WRITE_MULTIPLIER
-            + read * CACHE_READ_PRICE[model]
+            u.input_tokens * base + written * base * write_multiplier + read * price.cache_read
         ) / 1_000_000
         without += (u.input_tokens + written + read) * base / 1_000_000
     return CacheCost(with_cache, without)
