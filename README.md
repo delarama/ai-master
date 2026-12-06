@@ -5,6 +5,13 @@
 A day-by-day, hands-on journey through practical AI engineering with the Claude API.
 See [ROADMAP.md](ROADMAP.md) for the full plan.
 
+| Track | Days | Status |
+|---|---|---|
+| 1. API fundamentals | 01–07 | ✅ complete |
+| 2. Tools & agents | 08–14 | ✅ complete ([recap](notes/track2-recap.md)) |
+| 3. Retrieval & evaluation | 15–20 | in progress |
+| 4. Shipping | 21–25 | planned |
+
 ## Setup
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -17,7 +24,7 @@ cp .env.example .env   # then paste your key into .env
 make install   # runtime + dev dependencies
 make check     # ruff lint + mypy type check + pytest with coverage (no API key needed)
 ```
-Shared setup lives in [`common.py`](common.py). Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint and tests on every pull request.
+Shared setup lives in [`common.py`](common.py) and all model prices in [`pricing.py`](pricing.py). Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint and tests on every pull request.
 
 Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 
