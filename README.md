@@ -23,6 +23,7 @@ cp .env.example .env   # then paste your key into .env
 ```bash
 make install   # runtime + dev dependencies
 make check     # ruff lint + mypy type check + pytest with coverage (no API key needed)
+make push      # run make check, then push only if it passed
 ```
 Shared setup lives in [`common.py`](common.py) and all model prices in [`pricing.py`](pricing.py). Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint, type checks and tests on every pull request.
 
