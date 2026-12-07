@@ -20,6 +20,8 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 14 | Fetched text can contain your own delimiter (`</untrusted_page>`) and escape the "untrusted" fence. | Day 11 page fencing. | Escape tag-like text inside fenced content and encode attribute values. |
 | 15 | `pytest -q \| tail -1 && git commit` commits even when tests fail: a pipeline's exit status is the **last** command's (`tail`), not pytest's. | One upkeep commit landed with a failing test. | `set -o pipefail` in scripts, or use `make check`, which fails properly. |
 | 16 | The API rejects images over 8000 px per side, but a small file can still be that big. | Day 12 checked bytes, not pixels. | Read width/height from the file header (`image_size()`) and check both limits locally. |
+| 17 | `make check ...; git push` pushes even when the check fails: `;` ignores the exit status. | A Day 15 commit was pushed with a failing test. | `make push`, which only pushes when `make check` passes (verified with a deliberately failing test). |
+| 18 | A ranking test on a **growing** corpus can break when new notes legitimately match better. Day 15's own notes quoted the test question. | Day 15 retrieval tests. | Phrase ranking queries so only one source can answer them; treat them as a small retrieval eval. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
