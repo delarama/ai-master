@@ -102,3 +102,20 @@ def test_answer_skips_the_api_when_nothing_matches():
     text, sources = answer(client, BM25Index(TOY), "quantum chromodynamics")
     assert sources == [] and "No notes matched" in text
     client.messages.create.assert_not_called()
+
+
+def test_explain_breaks_a_score_into_per_term_contributions():
+    index = BM25Index(TOY)
+    query = "prompt caching eval"
+    for i, chunk in enumerate(TOY):
+        parts = index.explain(query, chunk)
+        assert sum(parts.values()) == pytest.approx(index.score(query, i))
+        assert list(parts.values()) == sorted(parts.values(), reverse=True)
+    assert set(index.explain(query, TOY[0])) == {"prompt", "cach"}  # "eval" isn't in chunk a
+    assert index.explain("quantum", TOY[0]) == {}
+
+
+def test_search_scores_match_score():
+    index = BM25Index(TOY)
+    for score, chunk in index.search("prompt caching", k=4):
+        assert score == pytest.approx(index.score("prompt caching", TOY.index(chunk)))

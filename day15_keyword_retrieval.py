@@ -95,34 +95,48 @@ class BM25Index:
     _terms: list[Counter[str]] = field(init=False, repr=False)
     _lengths: list[int] = field(init=False, repr=False)
     _doc_freq: Counter[str] = field(init=False, repr=False)
+    _avg_length: float = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         self._terms = [Counter(tokenize(c.text)) for c in self.chunks]
         self._lengths = [sum(t.values()) for t in self._terms]
         self._doc_freq = Counter(term for terms in self._terms for term in terms)
+        self._avg_length = sum(self._lengths) / len(self._lengths) if self._lengths else 0.0
 
     @property
     def avg_length(self) -> float:
-        return sum(self._lengths) / len(self._lengths) if self._lengths else 0.0
+        return self._avg_length
 
     def idf(self, term: str) -> float:
         """Rarer terms weigh more. The +1 inside the log keeps it positive."""
         n, df = len(self.chunks), self._doc_freq.get(term, 0)
         return math.log(1 + (n - df + 0.5) / (df + 0.5))
 
-    def score(self, query: str, i: int) -> float:
+    def _term_scores(self, query_terms: set[str], i: int) -> dict[str, float]:
+        """Each query term's BM25 contribution to chunk i (terms it lacks are omitted)."""
         terms, length = self._terms[i], self._lengths[i]
-        total = 0.0
-        for term in set(tokenize(query)):
-            tf = terms.get(term, 0)
-            if tf:
-                norm = self.k1 * (1 - self.b + self.b * length / self.avg_length)
-                total += self.idf(term) * tf * (self.k1 + 1) / (tf + norm)
-        return total
+        norm = self.k1 * (1 - self.b + self.b * length / self._avg_length)
+        return {
+            term: self.idf(term) * terms[term] * (self.k1 + 1) / (terms[term] + norm)
+            for term in query_terms
+            if terms.get(term)
+        }
+
+    def score(self, query: str, i: int) -> float:
+        return sum(self._term_scores(set(tokenize(query)), i).values())
+
+    def explain(self, query: str, chunk: Chunk) -> dict[str, float]:
+        """Why a chunk scored: per-term contributions, biggest first. Debug retrieval with this."""
+        contributions = self._term_scores(set(tokenize(query)), self.chunks.index(chunk))
+        return dict(sorted(contributions.items(), key=lambda kv: -kv[1]))
 
     def search(self, query: str, k: int = 4) -> list[tuple[float, Chunk]]:
-        scored = [(self.score(query, i), c) for i, c in enumerate(self.chunks)]
-        hits = [(s, c) for s, c in scored if s > 0]
+        query_terms = set(tokenize(query))  # tokenize once, not once per chunk
+        scored = [
+            (sum(self._term_scores(query_terms, i).values()), chunk)
+            for i, chunk in enumerate(self.chunks)
+        ]
+        hits = [(score, chunk) for score, chunk in scored if score > 0]
         hits.sort(key=lambda hit: -hit[0])
         return hits[:k]
 
@@ -163,7 +177,9 @@ if __name__ == "__main__":
     index = BM25Index(load_notes())
     print(f"Indexed {len(index.chunks)} sections from {NOTES_DIR.name}/\n")
     for score, chunk in index.search(question):
-        print(f"  {score:5.2f}  {chunk.source}")
+        parts = index.explain(question, chunk).items()
+        why = ", ".join(f"{term} {value:.1f}" for term, value in parts)
+        print(f"  {score:5.2f}  {chunk.source}   ({why})")
     with friendly_api_errors():
         text, _ = answer(make_client(), index, question)
         print(f"\nQ: {question}\nA: {text}")
