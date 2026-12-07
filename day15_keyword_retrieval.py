@@ -1,0 +1,169 @@
+"""Day 15 — Embeddings-free keyword retrieval over local notes.
+
+Retrieval-augmented answering in its simplest honest form: no vector database,
+no embeddings, just BM25, the classic keyword-ranking formula behind most
+search engines, over this repo's own `notes/*.md`.
+
+1. **Chunk**: split each note into sections at its `##` headings.
+2. **Index**: count terms per section (lowercased, stop words dropped).
+3. **Search**: score sections with BM25: rare query words count for more,
+   repeated words help with diminishing returns, long sections don't win just by
+   being long.
+4. **Answer**: send the top sections to Claude, labelled with their source, and
+   ask for an answer that cites them, or says the notes don't cover it.
+
+Keyword search misses synonyms ("cost" vs "price"), but it's fast, transparent
+and debuggable, and a strong baseline that fancier retrieval has to beat.
+
+Usage:
+    python day15_keyword_retrieval.py "why did day 4 crash?"
+"""
+
+import math
+import re
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import anthropic
+
+from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, final_answer, friendly_api_errors, make_client
+
+NOTES_DIR = Path(__file__).resolve().parent / "notes"
+
+STOP_WORDS = frozenset(
+    "a an and are as at be but by can could did do does for from had has have how i if in "
+    "into is it its not of on or should so than that the their then there these this to "
+    "was we were what when where which who why will with would you your".split()
+)
+
+
+def normalize(word: str) -> str:
+    """Fold simple word forms together so "crashed"/"crash" and "04"/"4" match."""
+    if word.isdigit():
+        return word.lstrip("0") or "0"
+    for suffix, min_len in (("ing", 7), ("ed", 6)):
+        if len(word) >= min_len and word.endswith(suffix):
+            return word[: -len(suffix)]
+    if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]  # "tools" -> "tool", but keep "class", "access"
+    return word
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase words and numbers, stop words removed, simple word forms folded."""
+    return [
+        normalize(word)
+        for word in re.findall(r"[a-z0-9_]+", text.lower())
+        if word not in STOP_WORDS and (len(word) > 1 or word.isdigit())
+    ]
+
+
+@dataclass(frozen=True)
+class Chunk:
+    source: str  # e.g. "notes/day14.md#Gotchas"
+    text: str
+
+
+def split_sections(name: str, markdown: str) -> list[Chunk]:
+    """One chunk per `##` section; the title and intro form their own chunk."""
+    chunks = []
+    for part in re.split(r"(?m)^(?=## )", markdown):
+        part = part.strip()
+        if not part:
+            continue
+        heading = part.splitlines()[0].lstrip("# ").strip()
+        chunks.append(Chunk(f"notes/{name}#{heading}", part))
+    return chunks
+
+
+def load_notes(notes_dir: Path = NOTES_DIR) -> list[Chunk]:
+    chunks: list[Chunk] = []
+    for path in sorted(notes_dir.glob("*.md")):
+        chunks.extend(split_sections(path.name, path.read_text()))
+    return chunks
+
+
+@dataclass
+class BM25Index:
+    """Okapi BM25 over pre-tokenized chunks. k1 caps term repetition; b normalises length."""
+
+    chunks: list[Chunk]
+    k1: float = 1.5
+    b: float = 0.75
+    _terms: list[Counter[str]] = field(init=False, repr=False)
+    _lengths: list[int] = field(init=False, repr=False)
+    _doc_freq: Counter[str] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._terms = [Counter(tokenize(c.text)) for c in self.chunks]
+        self._lengths = [sum(t.values()) for t in self._terms]
+        self._doc_freq = Counter(term for terms in self._terms for term in terms)
+
+    @property
+    def avg_length(self) -> float:
+        return sum(self._lengths) / len(self._lengths) if self._lengths else 0.0
+
+    def idf(self, term: str) -> float:
+        """Rarer terms weigh more. The +1 inside the log keeps it positive."""
+        n, df = len(self.chunks), self._doc_freq.get(term, 0)
+        return math.log(1 + (n - df + 0.5) / (df + 0.5))
+
+    def score(self, query: str, i: int) -> float:
+        terms, length = self._terms[i], self._lengths[i]
+        total = 0.0
+        for term in set(tokenize(query)):
+            tf = terms.get(term, 0)
+            if tf:
+                norm = self.k1 * (1 - self.b + self.b * length / self.avg_length)
+                total += self.idf(term) * tf * (self.k1 + 1) / (tf + norm)
+        return total
+
+    def search(self, query: str, k: int = 4) -> list[tuple[float, Chunk]]:
+        scored = [(self.score(query, i), c) for i, c in enumerate(self.chunks)]
+        hits = [(s, c) for s, c in scored if s > 0]
+        hits.sort(key=lambda hit: -hit[0])
+        return hits[:k]
+
+
+def build_context(hits: list[tuple[float, Chunk]], max_chars: int = 6000) -> str:
+    """Retrieved chunks, each fenced with its source label, within a size budget."""
+    parts, used = [], 0
+    for _, chunk in hits:
+        block = f'<source id="{chunk.source}">\n{chunk.text}\n</source>'
+        if used + len(block) > max_chars:
+            break
+        parts.append(block)
+        used += len(block)
+    return "\n\n".join(parts)
+
+
+SYSTEM_PROMPT = """Answer the question using only the notes in <source> tags.
+Cite each claim with the source id in square brackets, e.g. [notes/day04.md#Takeaways].
+If the notes don't contain the answer, say so plainly instead of guessing."""
+
+
+def answer(client: anthropic.Anthropic, index: BM25Index, question: str) -> tuple[str, list[str]]:
+    """Retrieve, then answer from the retrieved notes. Returns (answer, sources used)."""
+    hits = index.search(question)
+    if not hits:
+        return "No notes matched that question.", []
+    response = client.messages.create(
+        model=DEFAULT_MODEL,
+        max_tokens=DEFAULT_MAX_TOKENS,
+        system=SYSTEM_PROMPT,
+        messages=[{"role": "user", "content": f"{build_context(hits)}\n\nQuestion: {question}"}],
+    )
+    return final_answer(response), [chunk.source for _, chunk in hits]
+
+
+if __name__ == "__main__":
+    question = " ".join(sys.argv[1:]) or "Why did the Day 04 demo crash, and how was it caught?"
+    index = BM25Index(load_notes())
+    print(f"Indexed {len(index.chunks)} sections from {NOTES_DIR.name}/\n")
+    for score, chunk in index.search(question):
+        print(f"  {score:5.2f}  {chunk.source}")
+    with friendly_api_errors():
+        text, _ = answer(make_client(), index, question)
+        print(f"\nQ: {question}\nA: {text}")
