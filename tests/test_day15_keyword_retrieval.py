@@ -63,7 +63,9 @@ def test_search_returns_nothing_for_unrelated_queries():
 @pytest.mark.parametrize(
     ("question", "expected_file"),
     [
-        ("why did day 4 crash with temperature", "notes/day04.md"),
+        # Phrase questions so only one day's notes can answer them: the corpus grows
+        # daily, and Day 15's own notes quote "why did day 4 crash?" verbatim.
+        ("temperature removed replaced by effort", "notes/day04.md"),
         ("prompt caching breakpoint", "notes/day14.md"),
         ("retry rate limit backoff", "notes/day07.md"),
     ],
