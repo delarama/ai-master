@@ -1,0 +1,102 @@
+from types import SimpleNamespace
+
+import pytest
+from sdk_fake import fake_client
+
+from day15_keyword_retrieval import (
+    BM25Index,
+    Chunk,
+    answer,
+    build_context,
+    load_notes,
+    normalize,
+    split_sections,
+    tokenize,
+)
+
+TOY = [
+    Chunk("a", "Prompt caching saves money on long prompts. Caching needs a stable prefix."),
+    Chunk("b", "Retries use exponential backoff after a rate limit."),
+    Chunk("c", "The calculator tool never uses eval."),
+    Chunk("d", "General notes. " * 40 + "caching"),  # long, mentions caching once
+]
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [("tools", "tool"), ("class", "class"), ("crashed", "crash"), ("caching", "cach"),
+     ("04", "4"), ("0", "0"), ("red", "red")],
+)
+def test_normalize(word, expected):
+    assert normalize(word) == expected
+
+
+def test_tokenize_drops_stop_words_and_folds_forms():
+    assert tokenize("Why did the tools crash on Day 04?") == ["tool", "crash", "day", "4"]
+
+
+def test_split_sections_labels_chunks_by_heading():
+    markdown = "# Day 99\nIntro.\n\n## What it shows\nA.\n\n## Takeaways\nB."
+    chunks = split_sections("day99.md", markdown)
+    assert [c.source for c in chunks] == [
+        "notes/day99.md#Day 99", "notes/day99.md#What it shows", "notes/day99.md#Takeaways"
+    ]
+    assert chunks[2].text == "## Takeaways\nB."
+
+
+def test_rare_terms_weigh_more_than_common_ones():
+    index = BM25Index(TOY)
+    assert index.idf("eval") > index.idf("cach")  # "eval" is in 1 chunk, "caching" in 2
+
+
+def test_search_ranks_the_focused_chunk_above_a_long_one_that_mentions_it():
+    hits = BM25Index(TOY).search("prompt caching", k=4)
+    assert hits[0][1].source == "a"
+    assert [c.source for _, c in hits].index("d") > 0  # long chunk ranks lower
+    assert all(score > 0 for score, _ in hits)
+
+
+def test_search_returns_nothing_for_unrelated_queries():
+    assert BM25Index(TOY).search("quantum chromodynamics") == []
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_file"),
+    [
+        ("why did day 4 crash with temperature", "notes/day04.md"),
+        ("prompt caching breakpoint", "notes/day14.md"),
+        ("retry rate limit backoff", "notes/day07.md"),
+    ],
+)
+def test_real_notes_put_the_right_day_first(question, expected_file):
+    top = BM25Index(load_notes()).search(question, k=1)[0][1]
+    assert top.source.startswith(expected_file)
+
+
+def test_build_context_fences_sources_and_respects_budget():
+    hits = [(1.0, Chunk("s1", "x" * 50)), (0.5, Chunk("s2", "y" * 50))]
+    context = build_context(hits)
+    assert '<source id="s1">' in context and '<source id="s2">' in context
+    assert build_context(hits, max_chars=100).count("<source") == 1
+
+
+def test_answer_sends_retrieved_context_and_returns_sources():
+    client = fake_client()
+    client.messages.create.return_value = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Use a stable prefix [a].")],
+        stop_reason="end_turn",
+    )
+    text, sources = answer(client, BM25Index(TOY), "how does prompt caching work")
+
+    assert text == "Use a stable prefix [a]."
+    assert sources[0] == "a"
+    sent = client.messages.create.call_args.kwargs
+    assert '<source id="a">' in sent["messages"][0]["content"]
+    assert "say so plainly" in sent["system"]
+
+
+def test_answer_skips_the_api_when_nothing_matches():
+    client = fake_client()
+    text, sources = answer(client, BM25Index(TOY), "quantum chromodynamics")
+    assert sources == [] and "No notes matched" in text
+    client.messages.create.assert_not_called()
