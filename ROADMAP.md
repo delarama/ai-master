@@ -24,7 +24,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 
 ## Track 3 — Retrieval & evaluation
 - [x] Day 15 — Embeddings-free keyword retrieval over local notes
-- [ ] Day 16 — Chunking strategies
+- [x] Day 16 — Chunking strategies
 - [ ] Day 17 — Simple RAG pipeline over this repo's notes
 - [ ] Day 18 — LLM-as-judge eval harness
 - [ ] Day 19 — Regression evals for prompts
