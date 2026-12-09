@@ -112,6 +112,17 @@ def jpeg_header(width, height, sof=0xC0):
     return b"\xff\xd8" + app0 + sof_segment + b"\x00" * 16
 
 
+def webp_header(kind: bytes, width: int, height: int) -> bytes:
+    """Just enough of a WebP file for its size to be read, per the RIFF/VP8 specs."""
+    if kind == b"VP8X":
+        body = b"\x00" * 4 + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
+    elif kind == b"VP8L":
+        body = b"\x2f" + ((width - 1) | (height - 1) << 14).to_bytes(4, "little")
+    else:
+        body = b"\x00" * 3 + b"\x9d\x01\x2a" + struct.pack("<HH", width, height)
+    return b"RIFF\x00\x00\x00\x00WEBP" + kind + struct.pack("<I", len(body)) + body
+
+
 @pytest.mark.parametrize(
     ("data", "expected"),
     [
@@ -119,7 +130,12 @@ def jpeg_header(width, height, sof=0xC0):
         (b"GIF89a" + struct.pack("<HH", 64, 48) + b"\x00" * 8, (64, 48)),
         (jpeg_header(321, 123), (321, 123)),
         (jpeg_header(1600, 900, sof=0xC2), (1600, 900)),  # progressive JPEG
-        (b"RIFF\x00\x00\x00\x00WEBPVP8 ", None),  # not parsed: no size check, still allowed
+        (jpeg_header(640, 480, sof=0xC3), (640, 480)),  # lossless JPEG
+        (b"\xff\xd8\xff" + jpeg_header(50, 60)[2:], (50, 60)),  # 0xFF fill byte before a marker
+        (webp_header(b"VP8X", 9000, 20), (9000, 20)),
+        (webp_header(b"VP8L", 300, 200), (300, 200)),
+        (webp_header(b"VP8 ", 1024, 768), (1024, 768)),
+        (b"RIFF\x00\x00\x00\x00WEBPVP8 ", None),  # truncated: no size, still allowed
     ],
 )
 def test_image_size_reads_headers(data, expected):
@@ -133,4 +149,6 @@ def test_images_over_8000px_are_rejected():
         image_block(make_test_png(8001, 1))
     with pytest.raises(ValueError, match="limit is 8000 px"):
         image_block(jpeg_header(100, 9000))
+    with pytest.raises(ValueError, match="9000x20 px"):
+        image_block(webp_header(b"VP8X", 9000, 20))
     assert image_block(make_test_png(8000, 1))["type"] == "image"

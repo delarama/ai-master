@@ -119,3 +119,11 @@ def test_search_scores_match_score():
     index = BM25Index(TOY)
     for score, chunk in index.search("prompt caching", k=4):
         assert score == pytest.approx(index.score("prompt caching", TOY.index(chunk)))
+
+
+def test_chunks_without_indexable_words_do_not_crash_search():
+    # Only stop words: average length is 0, which used to divide by zero.
+    index = BM25Index([Chunk("a", "the and of"), Chunk("b", "!!!")])
+    assert index.search("the cat") == []
+    assert BM25Index([Chunk("a", "!!!"), Chunk("b", "cat")]).search("cat")[0][1].source == "b"
+    assert BM25Index([]).search("cat") == []

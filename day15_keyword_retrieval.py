@@ -115,6 +115,8 @@ class BM25Index:
     def _term_scores(self, query_terms: set[str], i: int) -> dict[str, float]:
         """Each query term's BM25 contribution to chunk i (terms it lacks are omitted)."""
         terms, length = self._terms[i], self._lengths[i]
+        if not length:  # no indexable words (only stop words or punctuation): nothing to match
+            return {}
         norm = self.k1 * (1 - self.b + self.b * length / self._avg_length)
         return {
             term: self.idf(term) * terms[term] * (self.k1 + 1) / (terms[term] + norm)

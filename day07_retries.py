@@ -12,6 +12,7 @@ The SDK already retries twice by default (`max_retries`). This script turns that
 in real code, tuning `max_retries` / `timeout` on the client is usually enough.
 """
 
+import math
 import random
 import time
 from collections.abc import Callable
@@ -46,9 +47,12 @@ def retry_after_seconds(exc: Exception) -> float | None:
     response = getattr(exc, "response", None)
     value = response.headers.get("retry-after") if response is not None else None
     try:
-        return float(value) if value is not None else None
+        seconds = float(value) if value is not None else None
     except ValueError:
         return None  # HTTP-date form or junk: fall back to our own backoff
+    if seconds is None or not math.isfinite(seconds) or seconds < 0:
+        return None  # "inf" would crash time.sleep(); "nan"/negative mean nothing
+    return seconds
 
 
 def backoff_delay(
@@ -71,17 +75,25 @@ def create_with_retry(
     client: anthropic.Anthropic,
     max_attempts: int = 4,
     sleep: Callable[[float], None] = time.sleep,
+    max_wait: float = 60.0,
     **request: Any,
 ) -> anthropic.types.Message:
-    """`messages.create(**request)`, retrying transient failures with backoff."""
+    """`messages.create(**request)`, retrying transient failures with backoff.
+
+    If the server asks for a longer wait than `max_wait` seconds, the error is
+    raised at once: better to fail visibly than to hang a script for an hour.
+    """
     no_sdk_retries = client.with_options(max_retries=0)
     for attempt in range(1, max_attempts + 1):
         try:
             return no_sdk_retries.messages.create(**request)
         except anthropic.APIError as exc:
+            retry_after = retry_after_seconds(exc)
             if attempt == max_attempts or not is_retryable(exc):
                 raise
-            wait = backoff_delay(attempt, retry_after=retry_after_seconds(exc))
+            if retry_after is not None and retry_after > max_wait:
+                raise
+            wait = backoff_delay(attempt, retry_after=retry_after)
             print(f"attempt {attempt} failed ({type(exc).__name__}); retrying in {wait:.1f}s")
             sleep(wait)
     raise AssertionError("unreachable")  # loop always returns or raises

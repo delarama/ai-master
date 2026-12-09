@@ -52,6 +52,8 @@ def test_retry_after_seconds_reads_header_and_ignores_junk():
 
     assert retry_after_seconds(limited("7")) == 7
     assert retry_after_seconds(limited("soon")) is None
+    for bad in ("inf", "nan", "-3"):  # inf would crash time.sleep(); the others mean nothing
+        assert retry_after_seconds(limited(bad)) is None, bad
     assert retry_after_seconds(connection_error()) is None
 
 
@@ -88,3 +90,19 @@ def test_create_with_retry_gives_up_after_max_attempts():
         create_with_retry(client, max_attempts=3, sleep=waits.append, **REQUEST)
     assert client.messages.create.call_count == 3
     assert len(waits) == 2  # no sleep after the last attempt
+
+
+def test_create_with_retry_fails_fast_when_server_asks_for_a_long_wait():
+    client = client_with(status_error(anthropic.RateLimitError, 429, {"retry-after": "3600"}), OK)
+    waits = []
+    with pytest.raises(anthropic.RateLimitError):
+        create_with_retry(client, sleep=waits.append, **REQUEST)
+    assert waits == []  # didn't hang for an hour
+    assert client.messages.create.call_count == 1
+
+
+def test_create_with_retry_honours_a_short_retry_after():
+    client = client_with(status_error(anthropic.RateLimitError, 429, {"retry-after": "7"}), OK)
+    waits = []
+    assert create_with_retry(client, sleep=waits.append, **REQUEST) is OK
+    assert waits[0] >= 7
