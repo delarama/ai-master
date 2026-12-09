@@ -23,6 +23,8 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 17 | `make check ...; git push` pushes even when the check fails: `;` ignores the exit status. | A Day 15 commit was pushed with a failing test. | `make push`, which only pushes when `make check` passes (verified with a deliberately failing test). |
 | 18 | A ranking test on a **growing** corpus can break when new notes legitimately match better. Day 15's own notes quoted the test question. | Day 15 retrieval tests. | Phrase ranking queries so only one source can answer them; treat them as a small retrieval eval. |
 | 19 | An eval's own write-up quoted the eval questions, and once it sat in the corpus it outranked the real answers (hit@3 dropped from 80% to 60%). | Day 16 chunking eval. | Exclude the write-up from the eval corpus (`EVAL_EXCLUDES`), with a test. Watch for test sets leaking into the data they measure. |
+| 20 | `float()` happily parses `"inf"` and `"nan"`, so a server header can make `time.sleep()` crash, and a valid but huge `retry-after` hangs a script for an hour. | Day 07 retries. | Reject non-finite and negative values, and fail fast when the server asks for more than `max_wait`. |
+| 21 | A size check that only knows some formats silently passes the rest. Day 12's 8000 px check returned `None` for every WebP and for lossless JPEGs. | Day 12 vision. | Parse every format you accept (PNG, GIF, all JPEG frame types, WebP), with a test per format. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
