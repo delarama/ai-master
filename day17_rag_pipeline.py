@@ -33,7 +33,7 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, friendly_api_errors, make_client
-from day15_keyword_retrieval import BM25Index, Chunk, build_context
+from day15_keyword_retrieval import BM25Index, Chunk, build_context, fit_budget
 from day16_chunking import by_headings_with_context, chunk_corpus, load_documents
 
 MAX_EXTRA_QUERIES = 3
@@ -132,7 +132,7 @@ def generate(client: anthropic.Anthropic, question: str, chunks: Sequence[Chunk]
 
 
 def split_citations(answer: RagAnswer, retrieved: Sequence[Chunk]) -> tuple[list[str], list[str]]:
-    """(verified, unverified) source ids: was each cited chunk actually retrieved?"""
+    """(verified, unverified) source ids: was each cited chunk among those given?"""
     known = {chunk.source for chunk in retrieved}
     verified = [s for s in answer.sources if s in known]
     unverified = [s for s in answer.sources if s not in known]
@@ -147,6 +147,7 @@ class RagResult:
     answer: RagAnswer | None  # None when nothing was retrieved and the API wasn't called
     verified: list[str] = field(default_factory=list)
     unverified: list[str] = field(default_factory=list)
+    sent: list[Chunk] = field(default_factory=list)  # the retrieved chunks that fit the budget
 
     @property
     def text(self) -> str:
@@ -175,9 +176,14 @@ class RagPipeline:
         retrieved = retrieve(self.index, queries, k=self.k)
         if not retrieved:  # don't pay for a generation that can only say "no idea"
             return RagResult(question, queries, retrieved, None)
-        answer = generate(self.client, question, retrieved)
-        verified, unverified = split_citations(answer, retrieved)
-        return RagResult(question, queries, retrieved, answer, verified, unverified)
+        # Verify against what Claude was actually shown: chunks over the context
+        # budget are retrieved but never sent, so citing one is not "verified".
+        sent = [chunk for _, chunk in fit_budget([(0.0, c) for c in retrieved])]
+        if not sent:
+            return RagResult(question, queries, retrieved, None)
+        answer = generate(self.client, question, sent)
+        verified, unverified = split_citations(answer, sent)
+        return RagResult(question, queries, retrieved, answer, verified, unverified, sent)
 
 
 if __name__ == "__main__":

@@ -149,3 +149,26 @@ def test_from_notes_indexes_every_note_including_day16():
 def test_rag_result_text_for_an_unanswerable_question():
     answer = RagAnswer(answerable=False, answer="The notes don't say.", sources=[])
     assert RagResult("q", ["q"], CORPUS, answer).text == "The notes don't say."
+
+
+def test_citing_a_chunk_that_was_retrieved_but_over_budget_is_unverified():
+    huge = Chunk("notes/huge.md#All~0", "[Huge]\nTTL entries " + "filler " * 2000)
+    small = CORPUS[0]
+    answer = RagAnswer(answerable=True, answer="...", sources=[huge.source, small.source])
+    client = client_returning(answer)
+    result = RagPipeline(BM25Index([huge, small]), client, expand=False).ask("TTL entries")
+
+    assert {c.source for c in result.retrieved} == {huge.source, small.source}
+    assert result.sent == [small]  # the huge chunk never reached the model...
+    assert result.verified == [small.source]
+    assert result.unverified == [huge.source]  # ...so citing it can't count as verified
+    prompt = client.messages.parse.call_args.kwargs["messages"][0]["content"]
+    assert huge.source not in prompt
+
+
+def test_pipeline_skips_generation_when_no_retrieved_chunk_fits():
+    huge = Chunk("notes/huge.md#All~0", "TTL entries " + "filler " * 2000)
+    client = client_returning()
+    result = RagPipeline(BM25Index([huge]), client, expand=False).ask("TTL entries")
+    assert result.answer is None and result.retrieved == [huge]
+    client.messages.parse.assert_not_called()
