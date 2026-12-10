@@ -25,6 +25,8 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 19 | An eval's own write-up quoted the eval questions, and once it sat in the corpus it outranked the real answers (hit@3 dropped from 80% to 60%). | Day 16 chunking eval. | Exclude the write-up from the eval corpus (`EVAL_EXCLUDES`), with a test. Watch for test sets leaking into the data they measure. |
 | 20 | `float()` happily parses `"inf"` and `"nan"`, so a server header can make `time.sleep()` crash, and a valid but huge `retry-after` hangs a script for an hour. | Day 07 retries. | Reject non-finite and negative values, and fail fast when the server asks for more than `max_wait`. |
 | 21 | A size check that only knows some formats silently passes the rest. Day 12's 8000 px check returned `None` for every WebP and for lossless JPEGs. | Day 12 vision. | Parse every format you accept (PNG, GIF, all JPEG frame types, WebP), with a test per format. |
+| 22 | Your own notes can contain your prompt's delimiters. `notes/day15.md` quotes `<source id="...">`, so a retrieved chunk could look like it held a second source. | Days 15 and 17 retrieval. | Escape delimiter-like text in every fenced chunk (`fence_source`), not just in text from the web. |
+| 23 | "Retrieved" isn't "shown to the model". Chunks dropped by the context budget could still be cited and pass verification. | Day 17 citation check. | Verify citations against the chunks actually sent (`RagResult.sent`). |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
