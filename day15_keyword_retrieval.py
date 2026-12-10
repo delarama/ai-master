@@ -143,16 +143,35 @@ class BM25Index:
         return hits[:k]
 
 
+def fence_source(chunk: Chunk) -> str:
+    """One chunk in <source> tags that its own text can't close or fake.
+
+    These very notes quote `<source id="...">`, so unescaped, a chunk could
+    appear to contain a second source with an id of its own.
+    """
+    text = re.sub(r"<(/?source)", r"&lt;\1", chunk.text, flags=re.I)
+    source_id = chunk.source.replace('"', "%22")
+    return f'<source id="{source_id}">\n{text}\n</source>'
+
+
+def fit_budget(hits: list[tuple[float, Chunk]], max_chars: int = 6000) -> list[tuple[float, Chunk]]:
+    """The hits whose fenced text fits in `max_chars`, best first.
+
+    A hit too big for what's left is skipped, not a reason to stop: one huge
+    top section shouldn't leave the model with no sources at all.
+    """
+    kept, used = [], 0
+    for hit in hits:
+        size = len(fence_source(hit[1]))
+        if used + size <= max_chars:
+            kept.append(hit)
+            used += size
+    return kept
+
+
 def build_context(hits: list[tuple[float, Chunk]], max_chars: int = 6000) -> str:
     """Retrieved chunks, each fenced with its source label, within a size budget."""
-    parts, used = [], 0
-    for _, chunk in hits:
-        block = f'<source id="{chunk.source}">\n{chunk.text}\n</source>'
-        if used + len(block) > max_chars:
-            break
-        parts.append(block)
-        used += len(block)
-    return "\n\n".join(parts)
+    return "\n\n".join(fence_source(chunk) for _, chunk in fit_budget(hits, max_chars))
 
 
 SYSTEM_PROMPT = """Answer the question using only the notes in <source> tags.
