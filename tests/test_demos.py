@@ -15,6 +15,7 @@ from sdk_fake import fake_client
 
 import common
 from day06_structured_output import CarListing
+from day17_rag_pipeline import QueryExpansion, RagAnswer
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = sorted(p.name for p in ROOT.glob("day[0-9][0-9]_*.py"))
@@ -32,14 +33,22 @@ LISTING = CarListing(
     mileage_km=92000, features=["sunroof"], red_flags=["dent"],
 )
 
+# Canned structured outputs, keyed by the name of the Pydantic model a script asks for.
+# By name, not class: runpy re-executes the script, which defines a fresh class object.
+PARSED = {
+    "QueryExpansion": QueryExpansion(queries=["prompt cache TTL"]),
+    "RagAnswer": RagAnswer(answerable=True, answer="Five minutes.", sources=[]),
+}
+
 
 def canned_client():
     client = fake_client()
     client.with_options.return_value = client
     client.messages.create.return_value = MESSAGE
     client.messages.count_tokens.return_value = SimpleNamespace(input_tokens=120)
-    client.messages.parse.return_value = SimpleNamespace(
-        parsed_output=LISTING, stop_reason="end_turn"
+    client.messages.parse.side_effect = lambda **kw: SimpleNamespace(
+        parsed_output=PARSED.get(getattr(kw.get("output_format"), "__name__", ""), LISTING),
+        stop_reason="end_turn",
     )
 
     stream = MagicMock()

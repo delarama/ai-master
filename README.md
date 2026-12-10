@@ -48,3 +48,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 14 | Prompt caching for long context | [`day14_prompt_caching.py`](day14_prompt_caching.py) | [notes](notes/day14.md) |
 | 15 | Keyword retrieval (BM25) over notes | [`day15_keyword_retrieval.py`](day15_keyword_retrieval.py) | [notes](notes/day15.md) |
 | 16 | Chunking strategies, measured | [`day16_chunking.py`](day16_chunking.py) | [notes](notes/day16.md) |
+| 17 | RAG pipeline: query expansion, fusion, verified citations | [`day17_rag_pipeline.py`](day17_rag_pipeline.py) | [notes](notes/day17.md) |
