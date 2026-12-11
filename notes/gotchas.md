@@ -27,6 +27,7 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 21 | A size check that only knows some formats silently passes the rest. Day 12's 8000 px check returned `None` for every WebP and for lossless JPEGs. | Day 12 vision. | Parse every format you accept (PNG, GIF, all JPEG frame types, WebP), with a test per format. |
 | 22 | Your own notes can contain your prompt's delimiters. `notes/day15.md` quotes `<source id="...">`, so a retrieved chunk could look like it held a second source. | Days 15 and 17 retrieval. | Escape delimiter-like text in every fenced chunk (`fence_source`), not just in text from the web. |
 | 23 | "Retrieved" isn't "shown to the model". Chunks dropped by the context budget could still be cited and pass verification. | Day 17 citation check. | Verify citations against the chunks actually sent (`RagResult.sent`). |
+| 24 | Turning a list into a dict silently drops duplicates. A judge that scored `correct` twice (1, then 5) kept only the 5. | Day 18 judge verdicts. | Compare the dict's length with the list's and reject duplicates, like any other malformed verdict. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.

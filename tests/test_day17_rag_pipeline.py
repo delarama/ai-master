@@ -100,7 +100,7 @@ def test_generate_fences_chunks_and_returns_the_parsed_answer():
 def test_generate_raises_when_nothing_parsed():
     client = fake_client()
     client.messages.parse.return_value = parsed(None, stop_reason="max_tokens")
-    with pytest.raises(RuntimeError, match="max_tokens"):
+    with pytest.raises(ValueError, match="No answer returned \(stop_reason=max_tokens\)"):
         generate(client, "q", CORPUS)
 
 

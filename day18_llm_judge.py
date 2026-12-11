@@ -30,7 +30,13 @@ from typing import Literal
 import anthropic
 from pydantic import BaseModel, Field
 
-from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, friendly_api_errors, make_client
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    friendly_api_errors,
+    make_client,
+    parsed_or_raise,
+)
 
 
 @dataclass(frozen=True)
@@ -101,6 +107,8 @@ def to_grade(
     criterion, invent one, or score 7. Those are errors, not grades.
     """
     scores = {s.criterion: s.score for s in verdict.scores}
+    if len(scores) != len(verdict.scores):  # a dict would silently keep only the last one
+        raise ValueError(f"judge scored a criterion twice: {[s.criterion for s in verdict.scores]}")
     expected = {c.name for c in rubric}
     if set(scores) != expected:
         raise ValueError(f"judge scored {sorted(scores)}, expected {sorted(expected)}")
@@ -126,9 +134,7 @@ def grade(
         messages=[{"role": "user", "content": judge_prompt(question, reference, answer, rubric)}],
         output_format=Verdict,
     )
-    if response.parsed_output is None:
-        raise RuntimeError(f"judge gave no verdict (stop_reason={response.stop_reason})")
-    return to_grade(response.parsed_output, rubric)
+    return to_grade(parsed_or_raise(response, "verdict"), rubric)
 
 
 # --- pairwise comparison with a position-bias check ---------------------------
@@ -172,9 +178,7 @@ def _prefer(client: anthropic.Anthropic, question: str, reference: str, a: str, 
         messages=[{"role": "user", "content": content}],
         output_format=Preference,
     )
-    if response.parsed_output is None:
-        raise RuntimeError(f"judge gave no preference (stop_reason={response.stop_reason})")
-    return response.parsed_output.better
+    return parsed_or_raise(response, "preference").better
 
 
 def compare(client: anthropic.Anthropic, question: str, reference: str, a: str, b: str) -> Choice:

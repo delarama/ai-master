@@ -32,7 +32,13 @@ from dataclasses import dataclass, field
 import anthropic
 from pydantic import BaseModel, Field
 
-from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, friendly_api_errors, make_client
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    friendly_api_errors,
+    make_client,
+    parsed_or_raise,
+)
 from day15_keyword_retrieval import BM25Index, Chunk, build_context, fit_budget
 from day16_chunking import by_headings_with_context, chunk_corpus, load_documents
 
@@ -126,9 +132,7 @@ def generate(client: anthropic.Anthropic, question: str, chunks: Sequence[Chunk]
         ],
         output_format=RagAnswer,
     )
-    if response.parsed_output is None:
-        raise RuntimeError(f"no structured answer (stop_reason={response.stop_reason})")
-    return response.parsed_output
+    return parsed_or_raise(response, "answer")
 
 
 def split_citations(answer: RagAnswer, retrieved: Sequence[Chunk]) -> tuple[list[str], list[str]]:

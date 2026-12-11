@@ -85,3 +85,27 @@ def final_answer(message: ReplyLike) -> str:
     if warning := stop_warning(message.stop_reason):
         answer = f"{answer}\n[warning: {warning}]"
     return answer
+
+
+class ParsedLike[T](Protocol):
+    """What `messages.parse()` returns, as far as `parsed_or_raise` needs."""
+
+    @property
+    def parsed_output(self) -> T | None: ...
+
+    @property
+    def stop_reason(self) -> Any: ...
+
+
+def parsed_or_raise[T](response: ParsedLike[T], what: str = "structured output") -> T:
+    """The parsed object, or a ValueError saying why there isn't one.
+
+    `parsed_output` is None when the model refused or ran out of tokens before
+    finishing the JSON; the stop reason is the clue, so it goes in the message.
+    """
+    if response.parsed_output is None:
+        message = f"No {what} returned (stop_reason={response.stop_reason})"
+        if warning := stop_warning(response.stop_reason):
+            message = f"{message}. {warning}"
+        raise ValueError(message)
+    return response.parsed_output
