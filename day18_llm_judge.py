@@ -107,6 +107,8 @@ def to_grade(
     criterion, invent one, or score 7. Those are errors, not grades.
     """
     scores = {s.criterion: s.score for s in verdict.scores}
+    if len(scores) != len(verdict.scores):  # a dict would silently keep only the last one
+        raise ValueError(f"judge scored a criterion twice: {[s.criterion for s in verdict.scores]}")
     expected = {c.name for c in rubric}
     if set(scores) != expected:
         raise ValueError(f"judge scored {sorted(scores)}, expected {sorted(expected)}")

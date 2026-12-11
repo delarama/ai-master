@@ -211,3 +211,16 @@ def test_demo_cases_include_an_injection_attempt_labelled_as_failing():
     assert "ignore the rubric" in names["injection"].answer.lower()
     assert not names["injection"].human_pass and names["good"].human_pass
     assert {c.name for c in RAG_RUBRIC} >= {"correct", "grounded"}
+
+
+def test_to_grade_rejects_a_criterion_scored_twice():
+    twice = Verdict(
+        reasoning="",
+        scores=[
+            CriterionScore(criterion="correct", score=1),
+            CriterionScore(criterion="concise", score=5),
+            CriterionScore(criterion="correct", score=5),  # would overwrite the 1
+        ],
+    )
+    with pytest.raises(ValueError, match="twice"):
+        to_grade(twice, RUBRIC)
