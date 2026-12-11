@@ -16,6 +16,7 @@ from sdk_fake import fake_client
 import common
 from day06_structured_output import CarListing
 from day17_rag_pipeline import QueryExpansion, RagAnswer
+from day18_llm_judge import RAG_RUBRIC, CriterionScore, Preference, Verdict
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = sorted(p.name for p in ROOT.glob("day[0-9][0-9]_*.py"))
@@ -38,6 +39,11 @@ LISTING = CarListing(
 PARSED = {
     "QueryExpansion": QueryExpansion(queries=["prompt cache TTL"]),
     "RagAnswer": RagAnswer(answerable=True, answer="Five minutes.", sources=[]),
+    "Verdict": Verdict(
+        reasoning="Matches the reference.",
+        scores=[CriterionScore(criterion=c.name, score=4) for c in RAG_RUBRIC],
+    ),
+    "Preference": Preference(reasoning="A is complete.", better="A"),
 }
 
 
