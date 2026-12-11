@@ -32,6 +32,7 @@ from common import (
     DEFAULT_MODEL,
     friendly_api_errors,
     make_client,
+    parsed_or_raise,
     response_text,
 )
 
@@ -200,9 +201,7 @@ def extract_dashboard(client: anthropic.Anthropic, data: bytes) -> DashboardRead
         ],
         output_format=DashboardReading,
     )
-    if response.parsed_output is None:
-        raise ValueError(f"No reading returned (stop_reason={response.stop_reason})")
-    return response.parsed_output
+    return parsed_or_raise(response, "reading")
 
 
 if __name__ == "__main__":

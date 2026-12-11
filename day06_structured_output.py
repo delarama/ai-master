@@ -14,7 +14,13 @@ from datetime import date
 import anthropic
 from pydantic import BaseModel, Field
 
-from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, friendly_api_errors, make_client
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    friendly_api_errors,
+    make_client,
+    parsed_or_raise,
+)
 
 SAMPLE_AD = """
 FOR SALE!!! 2018 honda civic EX, silver, 92,000 km, one owner.
@@ -44,9 +50,7 @@ def extract_listing(client: anthropic.Anthropic, ad_text: str) -> CarListing:
         messages=[{"role": "user", "content": ad_text}],
         output_format=CarListing,
     )
-    if response.parsed_output is None:
-        raise ValueError(f"No structured output returned (stop_reason={response.stop_reason})")
-    return response.parsed_output
+    return parsed_or_raise(response, "listing")
 
 
 def check_listing(listing: CarListing, today: date | None = None) -> list[str]:

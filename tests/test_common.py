@@ -96,3 +96,28 @@ def test_final_answer_appends_warning_only_when_needed():
     assert common.final_answer(message("end_turn")) == "Answer"
     cut_off = common.final_answer(message("max_tokens"))
     assert cut_off.startswith("Answer\n[warning: Reply was cut off")
+
+
+def test_parsed_or_raise_returns_the_parsed_object():
+    from types import SimpleNamespace
+
+    reply = SimpleNamespace(parsed_output={"ok": True}, stop_reason="end_turn")
+    assert common.parsed_or_raise(reply) == {"ok": True}
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "hint"),
+    [("max_tokens", "raise the limit"), ("refusal", "declined"), ("end_turn", None)],
+)
+def test_parsed_or_raise_explains_why_nothing_was_parsed(stop_reason, hint):
+    from types import SimpleNamespace
+
+    reply = SimpleNamespace(parsed_output=None, stop_reason=stop_reason)
+    with pytest.raises(
+        ValueError, match=f"No verdict returned \\(stop_reason={stop_reason}\\)"
+    ) as err:
+        common.parsed_or_raise(reply, "verdict")
+    if hint:
+        assert hint in str(err.value)
+    else:
+        assert str(err.value).endswith(")")

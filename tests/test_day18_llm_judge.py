@@ -110,7 +110,7 @@ def test_grade_sends_rubric_and_fenced_answer():
 
 def test_grade_raises_when_the_judge_returns_nothing():
     client = client_returning(None)
-    with pytest.raises(RuntimeError, match="no verdict"):
+    with pytest.raises(ValueError, match="No verdict returned"):
         grade(client, "Q", "R", "A", RUBRIC)
 
 
@@ -157,7 +157,7 @@ def test_compare_calls_it_a_tie_when_the_judge_follows_position():
 
 def test_compare_raises_when_the_judge_returns_nothing():
     client = client_returning(None)
-    with pytest.raises(RuntimeError, match="no preference"):
+    with pytest.raises(ValueError, match="No preference returned"):
         compare(client, "Q", "R", "x", "y")
 
 
