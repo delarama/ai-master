@@ -31,7 +31,7 @@ from typing import Literal, get_args
 
 import anthropic
 
-from common import DEFAULT_MODEL, friendly_api_errors, make_client, response_text
+from common import DEFAULT_MODEL, fence, friendly_api_errors, make_client, response_text
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "evals" / "listing_summary.jsonl"
@@ -108,7 +108,7 @@ def summarise(client: anthropic.Anthropic, system: str, ad: str) -> str:
         max_tokens=1000,
         output_config={"effort": "low"},  # a one-liner; keep a many-sample suite cheap
         system=system,
-        messages=[{"role": "user", "content": f"<ad>\n{ad}\n</ad>"}],
+        messages=[{"role": "user", "content": fence("ad", ad)}],
     )
     return response_text(response).strip()
 
