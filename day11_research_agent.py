@@ -27,6 +27,7 @@ from anthropic.lib.tools import BetaFunctionTool
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    fence,
     final_answer,
     friendly_api_errors,
     make_client,
@@ -91,9 +92,7 @@ def fence_untrusted(url: str, text: str) -> str:
     Without escaping, a page containing "</untrusted_page>" could end the fence
     early, and whatever followed would look like it came from us, not the page.
     """
-    safe_text = re.sub(r"<(/?untrusted_page)", r"&lt;\1", text, flags=re.I)
-    safe_url = url.replace('"', "%22")
-    return f'<untrusted_page url="{safe_url}">\n{safe_text}\n</untrusted_page>'
+    return fence("untrusted_page", text, url=url)
 
 
 # --- agent state and tools ----------------------------------------------------
