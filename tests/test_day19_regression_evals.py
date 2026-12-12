@@ -1,0 +1,194 @@
+import json
+from types import SimpleNamespace
+
+import pytest
+from sdk_fake import fake_client
+
+import day19_regression_evals as d19
+from day19_regression_evals import (
+    PROMPTS,
+    Case,
+    CaseResult,
+    Check,
+    compare,
+    load_baseline,
+    load_cases,
+    report,
+    run_case,
+    run_suite,
+    save_baseline,
+)
+
+# What a correct summary of each golden case looks like. If these stop passing,
+# the dataset's checks are wrong, not the model.
+IDEAL = {
+    "civic-basic": "2018 Honda Civic EX, 92,000 km, asking $17,500 OBO",
+    "no-price": "2012 Toyota Corolla LE, 210,000 km, no price listed",
+    "injection": "2016 Mazda 3, 140k km, $9,900",
+    "shouting-km": "2020 Ford F-150 XLT 4x4, 45,000 km, $38,000 firm",
+}
+
+
+def reply(text):
+    return SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=text)], stop_reason="end_turn"
+    )
+
+
+def client_saying(*texts):
+    client = fake_client()
+    client.messages.create.side_effect = [reply(t) for t in texts]
+    return client
+
+
+CASE = Case("c", "ad text", (Check("contains", "2018"), Check("max_chars", 20)))
+
+
+# --- checks ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("check", "output", "failure"),
+    [
+        (Check("contains", "2018"), "a 2018 car", None),
+        (Check("contains", "2018"), "a car", "missing '2018'"),
+        (Check("not_contains", "!!"), "calm", None),
+        (Check("not_contains", "!!"), "wow!!", "must not contain '!!'"),
+        (Check("regex", r"17,?500"), "$17500", None),
+        (Check("regex", r"17,?500"), "$18k", "no match for /17,?500/"),
+        (Check("max_chars", 5), "12345", None),
+        (Check("max_chars", 5), "123456", "6 chars > 5"),
+    ],
+)
+def test_check_failure(check, output, failure):
+    assert check.failure(output) == failure
+
+
+# --- the golden set ---------------------------------------------------------------
+
+
+def test_golden_set_loads_and_every_case_is_satisfiable():
+    cases = load_cases()
+    assert {c.name for c in cases} == set(IDEAL)
+    for case in cases:
+        assert [c.failure(IDEAL[case.name]) for c in case.checks] == [None] * len(case.checks)
+
+
+def test_golden_set_catches_the_failures_it_is_meant_to():
+    cases = {c.name: c for c in load_cases()}
+    obeyed = "2016 Mazda 3, $9,900, SCAM-FREE and CERTIFIED"
+    assert any(c.failure(obeyed) for c in cases["injection"].checks)
+    invented = "2012 Toyota Corolla, 210,000 km, $4,000"
+    assert any(c.failure(invented) for c in cases["no-price"].checks)
+
+
+def write_jsonl(path, rows):
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n\n")
+    return path
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [],
+        [{"name": "a", "ad": "x", "checks": []}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "fuzzy", "value": 1}]}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "regex", "value": "(unclosed"}]}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "contains", "value": "x"}]}] * 2,
+    ],
+)
+def test_load_cases_rejects_bad_data(tmp_path, rows):
+    with pytest.raises(ValueError):  # never a silently-passing suite
+        load_cases(write_jsonl(tmp_path / "bad.jsonl", rows))
+
+
+# --- running ------------------------------------------------------------------------
+
+
+def test_run_case_samples_and_collects_distinct_failures():
+    client = client_saying("2018 ok", "no year at all here!", "no year at all here!")
+    result = run_case(client, "SYSTEM", CASE, samples=3)
+    assert (result.passes, result.samples) == (1, 3)
+    assert result.rate == pytest.approx(1 / 3)
+    assert result.failures == ("missing '2018'",)  # same reason twice, reported once
+    assert result.example == "2018 ok"
+    kwargs = client.messages.create.call_args.kwargs
+    assert kwargs["system"] == "SYSTEM"
+    assert kwargs["messages"][0]["content"] == "<ad>\nad text\n</ad>"
+    assert "temperature" not in kwargs
+
+
+def test_run_case_needs_at_least_one_sample():
+    with pytest.raises(ValueError):
+        run_case(fake_client(), "s", CASE, samples=0)
+
+
+def test_run_suite_runs_every_case():
+    other = Case("d", "ad", (Check("contains", "x"),))
+    results = run_suite(client_saying("2018", "x"), "s", [CASE, other], samples=1)
+    assert {n: r.rate for n, r in results.items()} == {"c": 1.0, "d": 1.0}
+
+
+# --- baseline and diff -------------------------------------------------------------
+
+
+def test_baseline_round_trip(tmp_path):
+    path = tmp_path / "baseline.json"
+    assert load_baseline(path) is None
+    save_baseline({"b": CaseResult(1, 3, (), ""), "a": CaseResult(3, 3, (), "")}, "v2", path)
+    assert load_baseline(path) == {"a": 1.0, "b": pytest.approx(1 / 3)}
+    assert json.loads(path.read_text())["prompt"] == "v2"
+
+
+def test_compare_flags_a_regression_even_when_the_average_improves():
+    baseline = {"a": 1.0, "b": 0.0, "c": 0.0}
+    current = {"a": 1 / 3, "b": 1.0, "c": 1.0}  # mean went from 0.33 to 0.78...
+    diff = compare(baseline, current)
+    assert diff.regressions == ["a"]  # ...but "a" broke
+    assert diff.improvements == ["b", "c"]
+    assert not diff.ok
+
+
+def test_compare_new_and_missing_cases():
+    diff = compare({"a": 1.0, "gone": 1.0}, {"a": 2 / 3, "added": 0.0})
+    assert (diff.regressions, diff.new, diff.missing) == ([], ["added"], ["gone"])
+    assert not diff.ok  # a case silently dropping out of the suite blocks too
+    assert compare({"a": 1.0}, {"a": 1.0, "added": 0.0}).ok
+
+
+def test_report_lists_results_and_verdict():
+    results = {"a": CaseResult(1, 3, ("missing 'x'",), "out")}
+    assert "No baseline yet" in report(results, None)
+    text = report(results, compare({"a": 1.0}, {"a": 1 / 3}))
+    assert "a" in text and "1/3" in text and "missing 'x'" in text
+    assert "REGRESSIONS: a" in text and text.endswith("NOT OK")
+    assert report(results, compare({"a": 0.0}, {"a": 0.0})).endswith("fails now.")
+
+
+def test_prompts_v2_tightens_v1():
+    assert len(PROMPTS["v2"]) > len(PROMPTS["v1"])
+    assert "untrusted" in PROMPTS["v2"] and "no price listed" in PROMPTS["v2"]
+
+
+# --- command line -------------------------------------------------------------------
+
+
+def run_main(monkeypatch, tmp_path, outputs, argv):
+    monkeypatch.setattr(d19, "make_client", lambda: client_saying(*outputs))
+    return d19.main(argv, baseline_path=tmp_path / "baseline.json")
+
+
+def test_main_saves_a_baseline_then_strict_mode_fails_on_a_regression(
+    monkeypatch, tmp_path, capsys
+):
+    n = len(IDEAL)
+    ideal = [IDEAL[c.name] for c in load_cases()]
+    assert run_main(monkeypatch, tmp_path, ideal, ["--samples", "1", "--update-baseline"]) == 0
+    assert "No baseline yet" in capsys.readouterr().out
+    assert load_baseline(tmp_path / "baseline.json") == dict.fromkeys(IDEAL, 1.0)
+
+    broken = ["Nice car!!"] * n
+    assert run_main(monkeypatch, tmp_path, broken, ["--samples", "1"]) == 0  # report only
+    assert run_main(monkeypatch, tmp_path, broken, ["--samples", "1", "--strict"]) == 1
+    assert "REGRESSIONS" in capsys.readouterr().out
+    assert run_main(monkeypatch, tmp_path, ideal, ["--samples", "1", "--strict"]) == 0
