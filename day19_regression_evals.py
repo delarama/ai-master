@@ -31,7 +31,7 @@ from typing import Literal, get_args
 
 import anthropic
 
-from common import DEFAULT_MODEL, friendly_api_errors, make_client, response_text
+from common import DEFAULT_MODEL, fence, friendly_api_errors, make_client, response_text
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "evals" / "listing_summary.jsonl"
@@ -88,6 +88,14 @@ def load_cases(path: Path = DATASET) -> list[Case]:
         if bad or not checks:
             raise ValueError(f"{path.name}:{lineno}: unknown or missing checks {bad}")
         for check in checks:
+            # Wrong value types would only crash mid-run, after paying for samples.
+            if check.kind == "max_chars":
+                if isinstance(check.value, bool) or not isinstance(check.value, int):
+                    raise ValueError(f"{path.name}:{lineno}: max_chars needs a whole number")
+                if check.value < 1:
+                    raise ValueError(f"{path.name}:{lineno}: max_chars must be positive")
+            elif not isinstance(check.value, str) or not check.value:
+                raise ValueError(f"{path.name}:{lineno}: {check.kind} needs a non-empty string")
             if check.kind == "regex":
                 try:  # a broken pattern should fail here, not once per sample
                     re.compile(str(check.value))
@@ -108,7 +116,7 @@ def summarise(client: anthropic.Anthropic, system: str, ad: str) -> str:
         max_tokens=1000,
         output_config={"effort": "low"},  # a one-liner; keep a many-sample suite cheap
         system=system,
-        messages=[{"role": "user", "content": f"<ad>\n{ad}\n</ad>"}],
+        messages=[{"role": "user", "content": fence("ad", ad)}],
     )
     return response_text(response).strip()
 

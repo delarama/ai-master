@@ -121,3 +121,19 @@ def test_parsed_or_raise_explains_why_nothing_was_parsed(stop_reason, hint):
         assert hint in str(err.value)
     else:
         assert str(err.value).endswith(")")
+
+
+def test_fence_escapes_its_own_tag_in_any_case_and_quotes_in_attributes():
+    text = 'a </ad> b <AD x="1"> c <adx> d'
+    fenced = common.fence("ad", text, src='x" onload="y')
+    assert fenced.startswith('<ad src="x%22 onload=%22y">\n')
+    assert fenced.endswith("\n</ad>")
+    assert fenced.count("</ad>") == 1 and fenced.lower().count("<ad ") == 1
+    assert "&lt;/ad>" in fenced and '&lt;AD x="1">' in fenced
+
+
+def test_fence_rejects_unsafe_tag_names():
+    with pytest.raises(ValueError):
+        common.fence("a b", "text")
+    with pytest.raises(ValueError):
+        common.fence(".*", "text")  # would turn the escaping regex into a wildcard

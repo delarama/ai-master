@@ -28,7 +28,14 @@ from pathlib import Path
 
 import anthropic
 
-from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, final_answer, friendly_api_errors, make_client
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    fence,
+    final_answer,
+    friendly_api_errors,
+    make_client,
+)
 
 NOTES_DIR = Path(__file__).resolve().parent / "notes"
 
@@ -149,9 +156,7 @@ def fence_source(chunk: Chunk) -> str:
     These very notes quote `<source id="...">`, so unescaped, a chunk could
     appear to contain a second source with an id of its own.
     """
-    text = re.sub(r"<(/?source)", r"&lt;\1", chunk.text, flags=re.I)
-    source_id = chunk.source.replace('"', "%22")
-    return f'<source id="{source_id}">\n{text}\n</source>'
+    return fence("source", chunk.text, id=chunk.source)
 
 
 def fit_budget(hits: list[tuple[float, Chunk]], max_chars: int = 6000) -> list[tuple[float, Chunk]]:

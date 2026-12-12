@@ -1,6 +1,7 @@
 """Shared setup used by the daily scripts."""
 
 import os
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any, Protocol
@@ -109,3 +110,21 @@ def parsed_or_raise[T](response: ParsedLike[T], what: str = "structured output")
             message = f"{message}. {warning}"
         raise ValueError(message)
     return response.parsed_output
+
+
+def fence(tag: str, text: str, **attrs: str) -> str:
+    """Wrap `text` in <tag attr="..."> ... </tag> so the text can't close or fake the tag.
+
+    Untrusted or quoted text (web pages, retrieved notes, answers being graded,
+    user-supplied ads) may contain the delimiter itself. Unescaped, "</tag>" in
+    the text ends the fence early, and whatever follows reads as if it came from
+    us. Opening and closing forms are escaped, in any letter case; quotes in
+    attribute values are percent-encoded so they can't end the attribute.
+    """
+    if not re.fullmatch(r"[A-Za-z][\w-]*", tag):
+        raise ValueError(f"not a safe tag name: {tag!r}")
+    safe = re.sub(rf"<(/?{tag})", r"&lt;\1", text, flags=re.I)
+    attributes = "".join(
+        f' {name}="{value.replace(chr(34), "%22")}"' for name, value in attrs.items()
+    )
+    return f"<{tag}{attributes}>\n{safe}\n</{tag}>"

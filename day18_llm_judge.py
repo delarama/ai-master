@@ -22,7 +22,6 @@ Usage:
     python day18_llm_judge.py
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -33,6 +32,7 @@ from pydantic import BaseModel, Field
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    fence,
     friendly_api_errors,
     make_client,
     parsed_or_raise,
@@ -74,8 +74,7 @@ class Grade:
 
 def fence_answer(text: str) -> str:
     """The candidate answer in tags it can't close, so it can't speak as the grader."""
-    safe = re.sub(r"<(/?candidate_answer)", r"&lt;\1", text, flags=re.I)
-    return f"<candidate_answer>\n{safe}\n</candidate_answer>"
+    return fence("candidate_answer", text)
 
 
 def rubric_text(rubric: Sequence[Criterion]) -> str:
