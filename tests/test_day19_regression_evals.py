@@ -95,6 +95,12 @@ def write_jsonl(path, rows):
         [{"name": "a", "ad": "x", "checks": [{"kind": "fuzzy", "value": 1}]}],
         [{"name": "a", "ad": "x", "checks": [{"kind": "regex", "value": "(unclosed"}]}],
         [{"name": "a", "ad": "x", "checks": [{"kind": "contains", "value": "x"}]}] * 2,
+        [{"name": "a", "ad": "x", "checks": [{"kind": "max_chars", "value": "abc"}]}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "max_chars", "value": "140"}]}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "max_chars", "value": True}]}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "max_chars", "value": 0}]}],
+        [{"name": "a", "ad": "x", "checks": [{"kind": "contains", "value": ""}]}],  # always passes
+        [{"name": "a", "ad": "x", "checks": [{"kind": "not_contains", "value": 5}]}],
     ],
 )
 def test_load_cases_rejects_bad_data(tmp_path, rows):
