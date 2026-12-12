@@ -50,3 +50,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 16 | Chunking strategies, measured | [`day16_chunking.py`](day16_chunking.py) | [notes](notes/day16.md) |
 | 17 | RAG pipeline: query expansion, fusion, verified citations | [`day17_rag_pipeline.py`](day17_rag_pipeline.py) | [notes](notes/day17.md) |
 | 18 | LLM-as-judge: rubric, bias check, calibration | [`day18_llm_judge.py`](day18_llm_judge.py) | [notes](notes/day18.md) |
+| 19 | Regression evals: golden set, samples, baseline diff | [`day19_regression_evals.py`](day19_regression_evals.py) | [notes](notes/day19.md) |
