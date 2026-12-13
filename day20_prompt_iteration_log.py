@@ -32,7 +32,7 @@ from pathlib import Path
 
 import anthropic
 
-from common import DEFAULT_MODEL, friendly_api_errors, make_client
+from common import DEFAULT_MODEL, friendly_api_errors, make_client, positive_int
 from day19_regression_evals import PROMPTS, CaseResult, compare, load_cases, run_suite
 from pricing import format_usd, price_for
 
@@ -182,7 +182,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run a prompt version and log the result.")
     parser.add_argument("--prompt", choices=sorted(PROMPTS), default="v2")
     parser.add_argument("--hypothesis", default="", help="required with --record")
-    parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--samples", type=positive_int, default=3)
     parser.add_argument("--record", action="store_true", help="append the run to the log")
     parser.add_argument("--show", action="store_true", help="print the log and exit")
     return parser.parse_args(argv)

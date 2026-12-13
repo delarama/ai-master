@@ -31,7 +31,14 @@ from typing import Literal, get_args
 
 import anthropic
 
-from common import DEFAULT_MODEL, fence, friendly_api_errors, make_client, response_text
+from common import (
+    DEFAULT_MODEL,
+    fence,
+    friendly_api_errors,
+    make_client,
+    positive_int,
+    response_text,
+)
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "evals" / "listing_summary.jsonl"
@@ -228,7 +235,7 @@ def report(results: dict[str, CaseResult], diff: Diff | None) -> str:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--prompt", choices=sorted(PROMPTS), default="v2")
-    parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--samples", type=positive_int, default=3)
     parser.add_argument("--update-baseline", action="store_true")
     parser.add_argument("--strict", action="store_true", help="exit 1 on regressions")
     return parser.parse_args(argv)

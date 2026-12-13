@@ -137,3 +137,16 @@ def test_fence_rejects_unsafe_tag_names():
         common.fence("a b", "text")
     with pytest.raises(ValueError):
         common.fence(".*", "text")  # would turn the escaping regex into a wildcard
+
+
+@pytest.mark.parametrize(("text", "value"), [("1", 1), ("12", 12)])
+def test_positive_int_accepts_counts(text, value):
+    assert common.positive_int(text) == value
+
+
+@pytest.mark.parametrize("text", ["0", "-3", "abc", "2.5", ""])
+def test_positive_int_rejects_non_counts(text):
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        common.positive_int(text)
