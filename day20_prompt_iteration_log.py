@@ -144,6 +144,12 @@ class Change:
     delta: float  # pass-rate change in percentage points
     distinguishable: bool  # the two 95% intervals don't overlap
     regressions: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)  # cases the new run didn't include
+    new: list[str] = field(default_factory=list)  # cases only the new run included
+
+    @property
+    def same_cases(self) -> bool:
+        return not self.missing and not self.new
 
 
 def change(previous: Entry, current: Entry) -> Change:
@@ -153,10 +159,13 @@ def change(previous: Entry, current: Entry) -> Change:
     differences, but when it says "distinguishable" you can believe it.
     """
     (lo_a, hi_a), (lo_b, hi_b) = previous.interval, current.interval
+    diff = compare(previous.rates, current.rates)
     return Change(
         delta=100 * (current.pass_rate - previous.pass_rate),
         distinguishable=hi_a < lo_b or hi_b < lo_a,
-        regressions=compare(previous.rates, current.rates).regressions,
+        regressions=diff.regressions,
+        missing=diff.missing,
+        new=diff.new,
     )
 
 
@@ -177,7 +186,11 @@ def render(entries: Sequence[Entry]) -> str:
         else:
             c = change(entries[i - 1], entry)
             delta = f"{c.delta:+.0f} pts" + ("" if c.distinguishable else " (within noise)")
-            regressions = ", ".join(c.regressions) or "none"
+            if not c.same_cases:
+                # Dropping a failing case raises the rate without any prompt getting better.
+                delta += " (different cases: not comparable)"
+            problems = c.regressions + [f"{name} (missing)" for name in c.missing]
+            regressions = ", ".join(problems) or "none"
         hypothesis = entry.hypothesis.replace("|", "\\|")
         lines.append(
             f"| {entry.run} | {entry.when[:10]} | {entry.version} | `{entry.sha}` | {rate} "

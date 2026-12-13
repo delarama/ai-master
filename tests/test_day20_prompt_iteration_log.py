@@ -203,3 +203,19 @@ def test_load_log_names_the_bad_line(tmp_path, bad_line):
         log.write(bad_line + "\n")
     with pytest.raises(ValueError, match="log.jsonl:2: not a valid log entry"):
         load_log(path)
+
+
+def test_dropping_a_failing_case_is_not_an_improvement():
+    before = entry(1, a=3, b=0)  # 3/6
+    after = entry(2, a=3)  # 3/3: "better" only because b was dropped
+    c = change(before, after)
+    assert c.delta == pytest.approx(50.0)
+    assert c.missing == ["b"] and not c.same_cases
+    row = render([before, after]).splitlines()[3]
+    assert "not comparable" in row and "b (missing)" in row
+
+
+def test_a_new_case_marks_the_runs_as_not_comparable():
+    c = change(entry(1, a=3), entry(2, a=3, b=3))
+    assert c.new == ["b"] and c.missing == [] and not c.same_cases
+    assert change(entry(1, a=3), entry(2, a=1)).same_cases
