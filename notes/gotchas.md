@@ -29,6 +29,7 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 23 | "Retrieved" isn't "shown to the model". Chunks dropped by the context budget could still be cited and pass verification. | Day 17 citation check. | Verify citations against the chunks actually sent (`RagResult.sent`). |
 | 24 | Turning a list into a dict silently drops duplicates. A judge that scored `correct` twice (1, then 5) kept only the 5. | Day 18 judge verdicts. | Compare the dict's length with the list's and reject duplicates, like any other malformed verdict. |
 | 25 | The fencing fix was copied, not shared: Day 19 wrapped ads in `<ad>` tags without escaping, in the suite meant to test injection resistance. | Day 19 regression evals. | One `common.fence()` used everywhere text is wrapped in tags, with tests; a new day can't forget the escaping. |
+| 26 | A pass rate is only comparable over the same cases. Dropping a failing case from the suite took a logged run from 3/6 to 3/3 ("+50 pts") without changing the prompt. | Day 20 iteration log. | Compare case sets before rates; mark runs with missing or new cases as not comparable and list what's missing. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.
