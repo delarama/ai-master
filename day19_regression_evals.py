@@ -110,15 +110,19 @@ def load_cases(path: Path = DATASET) -> list[Case]:
     return cases
 
 
-def summarise(client: anthropic.Anthropic, system: str, ad: str) -> str:
-    response = client.messages.create(
+def summarise_reply(client: anthropic.Anthropic, system: str, ad: str) -> anthropic.types.Message:
+    """The full reply, usage included, for callers that track cost (Day 20)."""
+    return client.messages.create(
         model=DEFAULT_MODEL,
         max_tokens=1000,
         output_config={"effort": "low"},  # a one-liner; keep a many-sample suite cheap
         system=system,
         messages=[{"role": "user", "content": fence("ad", ad)}],
     )
-    return response_text(response).strip()
+
+
+def summarise(client: anthropic.Anthropic, system: str, ad: str) -> str:
+    return response_text(summarise_reply(client, system, ad)).strip()
 
 
 @dataclass(frozen=True)
@@ -127,6 +131,8 @@ class CaseResult:
     samples: int
     failures: tuple[str, ...]  # distinct failure reasons seen across samples
     example: str  # one output, for eyeballing
+    input_tokens: int = 0  # summed over samples, so a run's cost can be priced
+    output_tokens: int = 0
 
     @property
     def rate(self) -> float:
@@ -136,15 +142,19 @@ class CaseResult:
 def run_case(client: anthropic.Anthropic, system: str, case: Case, samples: int = 3) -> CaseResult:
     if samples < 1:
         raise ValueError("samples must be at least 1")
-    passes, example = 0, ""
+    passes, example, tokens_in, tokens_out = 0, "", 0, 0
     failures: list[str] = []
     for _ in range(samples):
-        output = summarise(client, system, case.ad)
+        reply = summarise_reply(client, system, case.ad)
+        output = response_text(reply).strip()
+        if usage := getattr(reply, "usage", None):
+            tokens_in += usage.input_tokens
+            tokens_out += usage.output_tokens
         example = example or output
         reasons = [r for check in case.checks if (r := check.failure(output))]
         passes += not reasons
         failures.extend(r for r in reasons if r not in failures)
-    return CaseResult(passes, samples, tuple(failures), example)
+    return CaseResult(passes, samples, tuple(failures), example, tokens_in, tokens_out)
 
 
 def run_suite(

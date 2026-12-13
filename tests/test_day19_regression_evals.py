@@ -208,3 +208,17 @@ def test_an_ad_cannot_close_its_fence():
     run_case(client, "SYSTEM", sneaky, samples=1)
     content = client.messages.create.call_args.kwargs["messages"][0]["content"]
     assert content.count("</ad>") == 1 and content.endswith("</ad>")
+
+
+def test_run_case_sums_token_usage_across_samples():
+    client = fake_client()
+    client.messages.create.side_effect = [
+        SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="2018")],
+            stop_reason="end_turn",
+            usage=SimpleNamespace(input_tokens=100, output_tokens=20),
+        )
+    ] * 3
+    result = run_case(client, "s", CASE, samples=3)
+    assert (result.input_tokens, result.output_tokens) == (300, 60)
+    assert run_case(client_saying("2018"), "s", CASE, samples=1).input_tokens == 0  # no usage
