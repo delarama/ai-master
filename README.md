@@ -9,7 +9,7 @@ See [ROADMAP.md](ROADMAP.md) for the full plan.
 |---|---|---|
 | 1. API fundamentals | 01–07 | ✅ complete |
 | 2. Tools & agents | 08–14 | ✅ complete ([recap](notes/track2-recap.md)) |
-| 3. Retrieval & evaluation | 15–20 | in progress |
+| 3. Retrieval & evaluation | 15–20 | ✅ complete ([recap](notes/track3-recap.md)) |
 | 4. Shipping | 21–25 | planned |
 
 ## Setup
@@ -51,3 +51,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 17 | RAG pipeline: query expansion, fusion, verified citations | [`day17_rag_pipeline.py`](day17_rag_pipeline.py) | [notes](notes/day17.md) |
 | 18 | LLM-as-judge: rubric, bias check, calibration | [`day18_llm_judge.py`](day18_llm_judge.py) | [notes](notes/day18.md) |
 | 19 | Regression evals: golden set, samples, baseline diff | [`day19_regression_evals.py`](day19_regression_evals.py) | [notes](notes/day19.md) |
+| 20 | Prompt iteration log with confidence intervals | [`day20_prompt_iteration_log.py`](day20_prompt_iteration_log.py) | [notes](notes/day20.md) |
