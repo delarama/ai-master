@@ -222,3 +222,11 @@ def test_run_case_sums_token_usage_across_samples():
     result = run_case(client, "s", CASE, samples=3)
     assert (result.input_tokens, result.output_tokens) == (300, 60)
     assert run_case(client_saying("2018"), "s", CASE, samples=1).input_tokens == 0  # no usage
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "many"])
+def test_cli_rejects_a_bad_sample_count_before_any_api_call(bad, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        d19.parse_args(["--samples", bad])
+    assert exit_info.value.code == 2  # argparse usage error, not a traceback
+    assert "--samples" in capsys.readouterr().err

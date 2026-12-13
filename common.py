@@ -1,5 +1,6 @@
 """Shared setup used by the daily scripts."""
 
+import argparse
 import os
 import re
 from collections.abc import Iterator
@@ -128,3 +129,14 @@ def fence(tag: str, text: str, **attrs: str) -> str:
         f' {name}="{value.replace(chr(34), "%22")}"' for name, value in attrs.items()
     )
     return f"<{tag}{attributes}>\n{safe}\n</{tag}>"
+
+
+def positive_int(text: str) -> int:
+    """argparse `type=` for counts like --samples: a clean usage error, not a traceback."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {value}")
+    return value

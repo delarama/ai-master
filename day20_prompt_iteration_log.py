@@ -32,7 +32,7 @@ from pathlib import Path
 
 import anthropic
 
-from common import DEFAULT_MODEL, friendly_api_errors, make_client
+from common import DEFAULT_MODEL, friendly_api_errors, make_client, positive_int
 from day19_regression_evals import PROMPTS, CaseResult, compare, load_cases, run_suite
 from pricing import format_usd, price_for
 
@@ -120,8 +120,16 @@ def make_entry(
 def load_log(path: Path = LOG) -> list[Entry]:
     if not path.exists():
         return []
-    lines = (line for line in path.read_text().splitlines() if line.strip())
-    return [Entry(**json.loads(line)) for line in lines]
+    entries = []
+    for lineno, line in enumerate(path.read_text().splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entries.append(Entry(**json.loads(line)))
+        except (json.JSONDecodeError, TypeError) as exc:
+            # A hand-edited or truncated line: say where, instead of a bare KeyError/TypeError.
+            raise ValueError(f"{path.name}:{lineno}: not a valid log entry ({exc})") from exc
+    return entries
 
 
 def append_entry(entry: Entry, path: Path = LOG) -> None:
@@ -136,6 +144,12 @@ class Change:
     delta: float  # pass-rate change in percentage points
     distinguishable: bool  # the two 95% intervals don't overlap
     regressions: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)  # cases the new run didn't include
+    new: list[str] = field(default_factory=list)  # cases only the new run included
+
+    @property
+    def same_cases(self) -> bool:
+        return not self.missing and not self.new
 
 
 def change(previous: Entry, current: Entry) -> Change:
@@ -145,10 +159,13 @@ def change(previous: Entry, current: Entry) -> Change:
     differences, but when it says "distinguishable" you can believe it.
     """
     (lo_a, hi_a), (lo_b, hi_b) = previous.interval, current.interval
+    diff = compare(previous.rates, current.rates)
     return Change(
         delta=100 * (current.pass_rate - previous.pass_rate),
         distinguishable=hi_a < lo_b or hi_b < lo_a,
-        regressions=compare(previous.rates, current.rates).regressions,
+        regressions=diff.regressions,
+        missing=diff.missing,
+        new=diff.new,
     )
 
 
@@ -169,7 +186,11 @@ def render(entries: Sequence[Entry]) -> str:
         else:
             c = change(entries[i - 1], entry)
             delta = f"{c.delta:+.0f} pts" + ("" if c.distinguishable else " (within noise)")
-            regressions = ", ".join(c.regressions) or "none"
+            if not c.same_cases:
+                # Dropping a failing case raises the rate without any prompt getting better.
+                delta += " (different cases: not comparable)"
+            problems = c.regressions + [f"{name} (missing)" for name in c.missing]
+            regressions = ", ".join(problems) or "none"
         hypothesis = entry.hypothesis.replace("|", "\\|")
         lines.append(
             f"| {entry.run} | {entry.when[:10]} | {entry.version} | `{entry.sha}` | {rate} "
@@ -182,7 +203,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run a prompt version and log the result.")
     parser.add_argument("--prompt", choices=sorted(PROMPTS), default="v2")
     parser.add_argument("--hypothesis", default="", help="required with --record")
-    parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--samples", type=positive_int, default=3)
     parser.add_argument("--record", action="store_true", help="append the run to the log")
     parser.add_argument("--show", action="store_true", help="print the log and exit")
     return parser.parse_args(argv)
