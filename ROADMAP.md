@@ -28,7 +28,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 17 — Simple RAG pipeline over this repo's notes
 - [x] Day 18 — LLM-as-judge eval harness
 - [x] Day 19 — Regression evals for prompts
-- [ ] Day 20 — Prompt iteration log with measured results
+- [x] Day 20 — Prompt iteration log with measured results
 
 ## Track 4 — Shipping
 - [ ] Day 21 — CLI wrapper with argparse
