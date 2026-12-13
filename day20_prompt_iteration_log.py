@@ -120,8 +120,16 @@ def make_entry(
 def load_log(path: Path = LOG) -> list[Entry]:
     if not path.exists():
         return []
-    lines = (line for line in path.read_text().splitlines() if line.strip())
-    return [Entry(**json.loads(line)) for line in lines]
+    entries = []
+    for lineno, line in enumerate(path.read_text().splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entries.append(Entry(**json.loads(line)))
+        except (json.JSONDecodeError, TypeError) as exc:
+            # A hand-edited or truncated line: say where, instead of a bare KeyError/TypeError.
+            raise ValueError(f"{path.name}:{lineno}: not a valid log entry ({exc})") from exc
+    return entries
 
 
 def append_entry(entry: Entry, path: Path = LOG) -> None:

@@ -191,3 +191,15 @@ def test_main_show_prints_the_log_only(tmp_path, capsys):
 def test_entry_fields_survive_json():
     e = entry(1, a=2)
     assert Entry(**json.loads(json.dumps(e.__dict__))) == e
+
+
+@pytest.mark.parametrize(
+    "bad_line", ['{"run": 1', '{"run": 1, "when": "x"}', '{"unknown": 1}', "[1, 2]"]
+)
+def test_load_log_names_the_bad_line(tmp_path, bad_line):
+    path = tmp_path / "log.jsonl"
+    append_entry(entry(1, a=3), path)
+    with path.open("a") as log:
+        log.write(bad_line + "\n")
+    with pytest.raises(ValueError, match="log.jsonl:2: not a valid log entry"):
+        load_log(path)
