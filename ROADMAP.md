@@ -31,7 +31,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 20 — Prompt iteration log with measured results
 
 ## Track 4 — Shipping
-- [ ] Day 21 — CLI wrapper with argparse
+- [x] Day 21 — CLI wrapper with argparse
 - [ ] Day 22 — FastAPI endpoint around a prompt
 - [ ] Day 23 — Streaming over HTTP (SSE)
 - [ ] Day 24 — Logging, tracing & usage dashboards
