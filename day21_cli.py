@@ -40,7 +40,7 @@ from common import (
     positive_int,
     response_text,
 )
-from pricing import PRICES, price_for
+from pricing import PRICES, usage_cost
 
 VERSION = "0.21.0"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -65,8 +65,10 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--model", default=DEFAULT_MODEL, choices=sorted(PRICES))
     ask.add_argument("--effort", choices=EFFORTS, help="default: the model's own")
     ask.add_argument("--max-tokens", type=positive_int, default=DEFAULT_MAX_TOKENS)
-    ask.add_argument("--stream", action="store_true", help="print text as it arrives")
-    ask.add_argument("--json", action="store_true", help="print a JSON object instead of text")
+    # --stream with --json used to stream nothing and print JSON; refuse the combination.
+    output = ask.add_mutually_exclusive_group()
+    output.add_argument("--stream", action="store_true", help="print text as it arrives")
+    output.add_argument("--json", action="store_true", help="print a JSON object instead of text")
     ask.add_argument("--dry-run", action="store_true", help="print the request; don't send it")
 
     listing = sub.add_parser("listing", help="extract a used-car ad into JSON (Day 06)")
@@ -107,19 +109,19 @@ def build_request(args: argparse.Namespace, prompt: str) -> dict[str, Any]:
     return request
 
 
-def cost_usd(model: str, usage: Any) -> float:
-    price = price_for(model)
-    return (usage.input_tokens * price.input + usage.output_tokens * price.output) / 1_000_000
-
-
 def as_json(message: Any, model: str) -> dict[str, Any]:
     usage = message.usage
     return {
         "text": response_text(message),
         "model": model,
         "stop_reason": message.stop_reason,
-        "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens},
-        "cost_usd": round(cost_usd(model, usage), 6),
+        "usage": {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "cache_write_tokens": getattr(usage, "cache_creation_input_tokens", None) or 0,
+            "cache_read_tokens": getattr(usage, "cache_read_input_tokens", None) or 0,
+        },
+        "cost_usd": round(usage_cost(model, usage), 6),
     }
 
 
@@ -139,7 +141,7 @@ def cmd_ask(
         print(json.dumps(request, indent=2), file=out)
         return EXIT_OK
     client = client_factory()
-    if args.stream and not args.json:
+    if args.stream:
         with client.messages.stream(**request) as stream:
             for text in stream.text_stream:
                 out.write(text)

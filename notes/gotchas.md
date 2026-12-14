@@ -30,6 +30,7 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 24 | Turning a list into a dict silently drops duplicates. A judge that scored `correct` twice (1, then 5) kept only the 5. | Day 18 judge verdicts. | Compare the dict's length with the list's and reject duplicates, like any other malformed verdict. |
 | 25 | The fencing fix was copied, not shared: Day 19 wrapped ads in `<ad>` tags without escaping, in the suite meant to test injection resistance. | Day 19 regression evals. | One `common.fence()` used everywhere text is wrapped in tags, with tests; a new day can't forget the escaping. |
 | 26 | A pass rate is only comparable over the same cases. Dropping a failing case from the suite took a logged run from 3/6 to 3/3 ("+50 pts") without changing the prompt. | Day 20 iteration log. | Compare case sets before rates; mark runs with missing or new cases as not comparable and list what's missing. |
+| 27 | `usage.input_tokens` excludes cached tokens, which come back as `cache_creation_input_tokens` and `cache_read_input_tokens`. Pricing only input and output made a request reading 100K cached tokens look nearly free. | Day 21 `--json` cost (and two other copies of the same formula). | One `pricing.usage_cost()` that prices all four token kinds, used everywhere. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.

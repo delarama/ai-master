@@ -5,6 +5,7 @@ Check https://claude.com/pricing before relying on them for budgeting.
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 PRICES_AS_OF = "2026-11-03"
 
@@ -40,3 +41,37 @@ def price_for(model: str) -> Price:
 def format_usd(amount: float) -> str:
     """Show tiny amounts readably: $0.000123 rather than $0.00."""
     return f"${amount:.6f}" if amount < 0.01 else f"${amount:.4f}"
+
+
+def tokens_cost(
+    model: str,
+    input_tokens: int,
+    output_tokens: int = 0,
+    cache_write_tokens: int = 0,
+    cache_read_tokens: int = 0,
+    ttl: str = "5m",
+) -> float:
+    """Dollar cost of a request's token counts on `model`, caching included.
+
+    `input_tokens` from the API excludes cached tokens, which are reported
+    separately; leaving them out under-reports the cost of any cached request.
+    """
+    price = price_for(model)
+    return (
+        input_tokens * price.input
+        + cache_write_tokens * price.input * CACHE_WRITE_MULTIPLIER[ttl]
+        + cache_read_tokens * price.cache_read
+        + output_tokens * price.output
+    ) / 1_000_000
+
+
+def usage_cost(model: str, usage: Any, ttl: str = "5m") -> float:
+    """`tokens_cost` for an API `usage` object (cache fields may be absent or None)."""
+    return tokens_cost(
+        model,
+        usage.input_tokens,
+        usage.output_tokens,
+        getattr(usage, "cache_creation_input_tokens", None) or 0,
+        getattr(usage, "cache_read_input_tokens", None) or 0,
+        ttl,
+    )
