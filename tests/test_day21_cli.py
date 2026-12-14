@@ -117,7 +117,12 @@ def test_ask_json_includes_usage_and_cost():
     data = json.loads(out)
     assert code == EXIT_OK
     assert data["text"] == "Hi!" and data["stop_reason"] == "end_turn"
-    assert data["usage"] == {"input_tokens": 1000, "output_tokens": 200}
+    assert data["usage"] == {
+        "input_tokens": 1000,
+        "output_tokens": 200,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+    }
     assert data["cost_usd"] == pytest.approx((1000 * 2 + 200 * 10) / 1_000_000)  # Sonnet 5.5
 
 
@@ -249,3 +254,18 @@ def test_notes_json_and_exit_3_when_the_notes_dont_cover_it():
     assert code == EXIT_INCOMPLETE
     assert data["answerable"] is False and data["unverified_sources"] == ["notes/x.md#Nope"]
     assert "wasn't shown" in err
+
+
+def test_ask_json_cost_includes_cache_reads():
+    client = fake_client()
+    reply = message("Hi!")
+    reply.usage = SimpleNamespace(
+        input_tokens=10,
+        output_tokens=0,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=100_000,
+    )
+    client.messages.create.return_value = reply
+    data = json.loads(run(["ask", "--json", "hi"], client)[1])
+    assert data["usage"]["cache_read_tokens"] == 100_000
+    assert data["cost_usd"] == pytest.approx((10 * 2 + 100_000 * 0.10) / 1_000_000)

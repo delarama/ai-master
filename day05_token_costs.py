@@ -18,13 +18,12 @@ from common import (
     friendly_api_errors,
     make_client,
 )
-from pricing import PRICES, PRICES_AS_OF, format_usd, price_for
+from pricing import PRICES, PRICES_AS_OF, format_usd, tokens_cost
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int = 0) -> float:
     """Dollar cost of a request with the given token counts on `model`."""
-    price = price_for(model)
-    return (input_tokens * price.input + output_tokens * price.output) / 1_000_000
+    return tokens_cost(model, input_tokens, output_tokens)
 
 
 def count_input_tokens(client: anthropic.Anthropic, model: str, system: str, user: str) -> int:

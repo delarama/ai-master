@@ -34,7 +34,7 @@ import anthropic
 
 from common import DEFAULT_MODEL, friendly_api_errors, make_client, positive_int
 from day19_regression_evals import PROMPTS, CaseResult, compare, load_cases, run_suite
-from pricing import format_usd, price_for
+from pricing import format_usd, tokens_cost
 
 LOG = Path(__file__).resolve().parent / "evals" / "iteration_log.jsonl"
 
@@ -99,7 +99,6 @@ def make_entry(
         raise ValueError("no results to log")
     tokens_in = sum(r.input_tokens for r in results.values())
     tokens_out = sum(r.output_tokens for r in results.values())
-    price = price_for(model)
     return Entry(
         run=run,
         when=(when or datetime.now(UTC)).isoformat(timespec="seconds"),
@@ -113,7 +112,7 @@ def make_entry(
         rates={name: r.rate for name, r in sorted(results.items())},
         input_tokens=tokens_in,
         output_tokens=tokens_out,
-        cost_usd=(tokens_in * price.input + tokens_out * price.output) / 1_000_000,
+        cost_usd=tokens_cost(model, tokens_in, tokens_out),
     )
 
 

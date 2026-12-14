@@ -40,7 +40,7 @@ from common import (
     positive_int,
     response_text,
 )
-from pricing import PRICES, price_for
+from pricing import PRICES, usage_cost
 
 VERSION = "0.21.0"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -107,19 +107,19 @@ def build_request(args: argparse.Namespace, prompt: str) -> dict[str, Any]:
     return request
 
 
-def cost_usd(model: str, usage: Any) -> float:
-    price = price_for(model)
-    return (usage.input_tokens * price.input + usage.output_tokens * price.output) / 1_000_000
-
-
 def as_json(message: Any, model: str) -> dict[str, Any]:
     usage = message.usage
     return {
         "text": response_text(message),
         "model": model,
         "stop_reason": message.stop_reason,
-        "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens},
-        "cost_usd": round(cost_usd(model, usage), 6),
+        "usage": {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "cache_write_tokens": getattr(usage, "cache_creation_input_tokens", None) or 0,
+            "cache_read_tokens": getattr(usage, "cache_read_input_tokens", None) or 0,
+        },
+        "cost_usd": round(usage_cost(model, usage), 6),
     }
 
 
