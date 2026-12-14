@@ -182,6 +182,7 @@ def test_missing_api_key_is_exit_1_with_a_message(monkeypatch):
         ["ask", "--effort", "extreme", "hi"],
         ["ask", "--max-tokens", "0", "hi"],
         ["notes", "-k", "0", "q"],
+        ["ask", "--stream", "--json", "hi"],
         ["unknown"],
     ],
 )

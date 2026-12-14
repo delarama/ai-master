@@ -65,8 +65,10 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--model", default=DEFAULT_MODEL, choices=sorted(PRICES))
     ask.add_argument("--effort", choices=EFFORTS, help="default: the model's own")
     ask.add_argument("--max-tokens", type=positive_int, default=DEFAULT_MAX_TOKENS)
-    ask.add_argument("--stream", action="store_true", help="print text as it arrives")
-    ask.add_argument("--json", action="store_true", help="print a JSON object instead of text")
+    # --stream with --json used to stream nothing and print JSON; refuse the combination.
+    output = ask.add_mutually_exclusive_group()
+    output.add_argument("--stream", action="store_true", help="print text as it arrives")
+    output.add_argument("--json", action="store_true", help="print a JSON object instead of text")
     ask.add_argument("--dry-run", action="store_true", help="print the request; don't send it")
 
     listing = sub.add_parser("listing", help="extract a used-car ad into JSON (Day 06)")
@@ -139,7 +141,7 @@ def cmd_ask(
         print(json.dumps(request, indent=2), file=out)
         return EXIT_OK
     client = client_factory()
-    if args.stream and not args.json:
+    if args.stream:
         with client.messages.stream(**request) as stream:
             for text in stream.text_stream:
                 out.write(text)
