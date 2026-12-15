@@ -187,6 +187,29 @@ def test_missing_server_key_is_a_500_not_a_crash(monkeypatch):
     assert "ANTHROPIC_API_KEY" not in response.text
 
 
+def test_one_client_is_reused_across_requests():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    calls = []
+    http = TestClient(create_app(lambda: calls.append(1) or client, api_key=""))
+    for _ in range(3):
+        assert http.post("/v1/summarise", json={"ad": SAMPLE_AD}).is_success
+    assert len(calls) == 1  # one connection pool, not a TLS handshake per request
+
+
+def test_a_failed_client_build_is_retried_on_the_next_request(monkeypatch):
+    monkeypatch.setattr("common.load_dotenv", lambda: None)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    http = TestClient(create_app(api_key=""))
+    assert http.post("/v1/summarise", json={"ad": SAMPLE_AD}).status_code == 500
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")  # operator fixes the config
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    monkeypatch.setattr(d22.common, "make_client", lambda: client)
+    response = http.post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 200  # the failure wasn't cached
+
+
 # --- demo ----------------------------------------------------------------------------
 
 

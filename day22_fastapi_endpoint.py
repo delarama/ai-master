@@ -29,6 +29,7 @@ Usage:
 import hmac
 import os
 import sys
+import threading
 from collections.abc import Callable
 from typing import Annotated, Any
 
@@ -103,12 +104,20 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
     expected_key = api_key if api_key is not None else os.environ.get("APP_API_KEY", "")
     factory = client_factory or (lambda: common.make_client())
 
+    clients: list[anthropic.Anthropic] = []  # at most one, built on first use
+    lock = threading.Lock()  # endpoints are sync, so requests run on several threads
+
     def get_client() -> anthropic.Anthropic:
-        try:
-            return factory()
-        except SystemExit as exc:  # make_client exits when the key is missing: fine for a
-            # script, but in a server SystemExit can take the whole process down.
-            raise Upstream(500, "Server misconfigured.") from exc
+        # One client for the app's lifetime: it holds the HTTP connection pool, so a
+        # client per request would pay a fresh TLS handshake on every call.
+        with lock:
+            if not clients:
+                try:
+                    clients.append(factory())
+                except SystemExit as exc:  # make_client exits when the key is missing:
+                    # fine for a script, but in a server it can take the process down.
+                    raise Upstream(500, "Server misconfigured.") from exc
+            return clients[0]
 
     def check_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
         if expected_key and not hmac.compare_digest(
