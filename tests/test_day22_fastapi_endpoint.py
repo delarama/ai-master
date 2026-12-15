@@ -1,0 +1,198 @@
+from types import SimpleNamespace
+
+import anthropic
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+from sdk_fake import fake_client
+
+import day22_fastapi_endpoint as d22
+from day06_structured_output import CarListing
+from day22_fastapi_endpoint import MAX_AD_CHARS, SAMPLE_AD, create_app, demo, translate
+
+URL = "https://api.anthropic.com/v1/messages"
+USAGE = SimpleNamespace(input_tokens=120, output_tokens=30)
+
+
+def reply(text="2018 Honda Civic EX, 92,000 km, $17,500 OBO", stop_reason="end_turn"):
+    return SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=text)], stop_reason=stop_reason, usage=USAGE
+    )
+
+
+def http_for(client, api_key=""):
+    return TestClient(create_app(lambda: client, api_key=api_key), raise_server_exceptions=False)
+
+
+def status_error(cls, status, headers=None):
+    response = httpx2.Response(status, headers=headers or {}, request=httpx2.Request("POST", URL))
+    return cls("boom sk-ant-secret", response=response, body=None)
+
+
+# --- happy paths -------------------------------------------------------------------
+
+
+def test_healthz_needs_no_key_and_no_model_call():
+    client = fake_client()
+    response = http_for(client, api_key="s3cret").get("/healthz")
+    assert response.json() == {"status": "ok"}
+    client.messages.create.assert_not_called()
+
+
+def test_summarise_returns_summary_usage_and_cost():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    response = http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["summary"].startswith("2018 Honda Civic")
+    assert body["usage"] == {"input_tokens": 120, "output_tokens": 30}
+    assert body["cost_usd"] == pytest.approx((120 * 2 + 30 * 10) / 1_000_000)
+    sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
+    assert sent.startswith("<ad>") and SAMPLE_AD in sent  # fenced, as in Day 19
+
+
+def test_listing_returns_parsed_fields_and_warnings():
+    listing = CarListing(
+        make="Honda",
+        model="Civic",
+        year=2018,
+        price_usd=0,
+        mileage_km=92000,
+        features=[],
+        red_flags=[],
+    )
+    client = fake_client()
+    client.messages.parse.return_value = SimpleNamespace(
+        parsed_output=listing, stop_reason="end_turn"
+    )
+    response = http_for(client).post("/v1/listing", json={"ad": SAMPLE_AD})
+    assert response.status_code == 200
+    assert response.json()["listing"]["model"] == "Civic"
+    assert response.json()["warnings"]  # Day 06 flags a $0 price
+
+
+# --- validation and auth -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"ad": "short"}, {"ad": "x" * (MAX_AD_CHARS + 1)}, {"ad": 123}, {"text": SAMPLE_AD}],
+)
+def test_bad_bodies_get_422_before_any_model_call(body):
+    client = fake_client()
+    response = http_for(client).post("/v1/summarise", json=body)
+    assert response.status_code == 422
+    client.messages.create.assert_not_called()
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}, {"X-API-Key": ""}])
+def test_api_key_is_required_when_configured(headers):
+    client = fake_client()
+    response = http_for(client, api_key="s3cret").post(
+        "/v1/summarise", json={"ad": SAMPLE_AD}, headers=headers
+    )
+    assert response.status_code == 401
+    client.messages.create.assert_not_called()
+
+
+def test_correct_api_key_is_accepted():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    http = http_for(client, api_key="s3cret")
+    assert (
+        http.post(
+            "/v1/summarise", json={"ad": SAMPLE_AD}, headers={"X-API-Key": "s3cret"}
+        ).status_code
+        == 200
+    )
+
+
+def test_api_key_defaults_to_the_environment(monkeypatch):
+    monkeypatch.setenv("APP_API_KEY", "from-env")
+    http = TestClient(create_app(lambda: fake_client()))
+    assert http.post("/v1/summarise", json={"ad": SAMPLE_AD}).status_code == 401
+
+
+# --- incomplete answers and upstream errors ------------------------------------------
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal"])
+def test_incomplete_summary_is_422_not_a_half_answer(stop_reason):
+    client = fake_client()
+    client.messages.create.return_value = reply("2018 Hon", stop_reason)
+    response = http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 422
+    assert "summary" not in response.json()
+
+
+def test_unparsed_listing_is_422():
+    client = fake_client()
+    client.messages.parse.return_value = SimpleNamespace(parsed_output=None, stop_reason="refusal")
+    response = http_for(client).post("/v1/listing", json={"ad": SAMPLE_AD})
+    assert response.status_code == 422 and "refusal" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("exc", "status", "retry_after"),
+    [
+        (status_error(anthropic.RateLimitError, 429, {"retry-after": "12"}), 429, "12"),
+        (status_error(anthropic.RateLimitError, 429), 429, "5"),
+        (status_error(anthropic.InternalServerError, 500), 503, "5"),
+        (status_error(anthropic.APIStatusError, 529), 503, "5"),
+        (anthropic.APIConnectionError(request=httpx2.Request("POST", URL)), 503, "5"),
+        (status_error(anthropic.AuthenticationError, 401), 500, None),
+        (status_error(anthropic.BadRequestError, 400), 502, None),
+    ],
+)
+def test_upstream_errors_map_to_honest_status_codes(exc, status, retry_after):
+    client = fake_client()
+    client.messages.create.side_effect = exc
+    response = http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == status
+    assert response.headers.get("retry-after") == retry_after
+    assert "sk-ant" not in response.text and "boom" not in response.text  # nothing upstream leaks
+
+
+def test_translate_hides_why_our_key_failed():
+    assert (
+        translate(status_error(anthropic.PermissionDeniedError, 403)).detail
+        == "Server misconfigured."
+    )
+
+
+def test_missing_server_key_is_a_500_not_a_crash(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("common.load_dotenv", lambda: None)
+    http = TestClient(create_app(api_key=""))  # raise_server_exceptions on: must be handled
+    response = http.post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Server misconfigured."}
+    assert "ANTHROPIC_API_KEY" not in response.text
+
+
+# --- demo ----------------------------------------------------------------------------
+
+
+def test_demo_runs_one_request_in_process():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    assert demo(lambda: client)["status"] == 200
+
+
+def test_openapi_documents_both_endpoints():
+    paths = (
+        TestClient(create_app(lambda: fake_client(), api_key=""))
+        .get("/openapi.json")
+        .json()["paths"]
+    )
+    assert {"/v1/summarise", "/v1/listing", "/healthz"} <= set(paths)
+    assert d22.AdRequest.model_json_schema()["properties"]["ad"]["maxLength"] == MAX_AD_CHARS
+
+
+def test_a_bad_body_is_422_even_when_the_server_key_is_missing(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("common.load_dotenv", lambda: None)
+    http = TestClient(create_app(api_key=""))
+    assert http.post("/v1/summarise", json={"ad": "short"}).status_code == 422
+    assert http.post("/v1/listing", json={}).status_code == 422
