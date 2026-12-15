@@ -150,8 +150,10 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
         reply = summarise_reply(client(), PROMPTS["v2"], body.ad)
         if warning := common.stop_warning(reply.stop_reason):
             raise HTTPException(422, warning)
+        if not (summary := response_text(reply).strip()):  # e.g. only a thinking block
+            raise Upstream(502, "Model returned an empty summary.")
         return SummaryResponse(
-            summary=response_text(reply).strip(),
+            summary=summary,
             model=DEFAULT_MODEL,
             usage=Usage(
                 input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens

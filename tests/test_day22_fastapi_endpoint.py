@@ -142,6 +142,15 @@ def test_incomplete_summary_is_422_not_a_half_answer(stop_reason):
     assert "summary" not in response.json()
 
 
+@pytest.mark.parametrize("text", ["", "  \n "])
+def test_empty_summary_is_502_not_an_empty_200(text):
+    client = fake_client()
+    client.messages.create.return_value = reply(text)
+    response = http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Model returned an empty summary."}
+
+
 def test_unparsed_listing_is_422():
     client = fake_client()
     client.messages.parse.return_value = SimpleNamespace(parsed_output=None, stop_reason="refusal")
