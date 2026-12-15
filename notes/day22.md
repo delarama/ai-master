@@ -25,6 +25,7 @@ Without `--serve`, the script sends one request through the app in-process and p
 | Claude rate-limits us | 429 + `Retry-After` | upstream's value passed on (default 5 s) |
 | Claude down, overloaded (529) or unreachable | 503 + `Retry-After` | the caller should retry |
 | our Anthropic key missing or rejected | 500 "Server misconfigured." | not the caller's fault, and nothing about the key leaks |
+| model ends its turn with no text | 502 | an empty 200 looks like a real answer |
 | any other upstream 4xx | 502 | upstream error bodies are never echoed |
 
 ## Bugs the tests and a real server run caught
@@ -33,6 +34,8 @@ Without `--serve`, the script sends one request through the app in-process and p
 
 ## Design notes
 - `create_app(client_factory, api_key)` is an app factory: tests build the app with a fake client and run it through `TestClient` with no network and no port.
+- One Anthropic client is built on first use and shared, since it holds the connection pool. A failed build isn't cached.
+- Request text is stripped before the length limits apply, so whitespace-only ads get a 422.
 - Endpoints are plain `def`, so FastAPI runs them in a thread pool and the synchronous Anthropic client doesn't block the event loop.
 
 ## Takeaways

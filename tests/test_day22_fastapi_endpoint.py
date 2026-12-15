@@ -52,6 +52,14 @@ def test_summarise_returns_summary_usage_and_cost():
     assert sent.startswith("<ad>") and SAMPLE_AD in sent  # fenced, as in Day 19
 
 
+def test_ad_is_stripped_before_it_is_sent():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    assert http_for(client).post("/v1/summarise", json={"ad": f"\n  {SAMPLE_AD}  \n"}).is_success
+    sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
+    assert f">{SAMPLE_AD}<" in sent.replace("\n", "")
+
+
 def test_listing_returns_parsed_fields_and_warnings():
     listing = CarListing(
         make="Honda",
@@ -77,7 +85,15 @@ def test_listing_returns_parsed_fields_and_warnings():
 
 @pytest.mark.parametrize(
     "body",
-    [{}, {"ad": "short"}, {"ad": "x" * (MAX_AD_CHARS + 1)}, {"ad": 123}, {"text": SAMPLE_AD}],
+    [
+        {},
+        {"ad": "short"},
+        {"ad": "x" * (MAX_AD_CHARS + 1)},
+        {"ad": 123},
+        {"text": SAMPLE_AD},
+        {"ad": " " * 50},  # whitespace-only would otherwise pass min_length
+        {"ad": "\n\n  short  \n\n"},  # padding doesn't count toward the minimum
+    ],
 )
 def test_bad_bodies_get_422_before_any_model_call(body):
     client = fake_client()
@@ -126,6 +142,15 @@ def test_incomplete_summary_is_422_not_a_half_answer(stop_reason):
     assert "summary" not in response.json()
 
 
+@pytest.mark.parametrize("text", ["", "  \n "])
+def test_empty_summary_is_502_not_an_empty_200(text):
+    client = fake_client()
+    client.messages.create.return_value = reply(text)
+    response = http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Model returned an empty summary."}
+
+
 def test_unparsed_listing_is_422():
     client = fake_client()
     client.messages.parse.return_value = SimpleNamespace(parsed_output=None, stop_reason="refusal")
@@ -169,6 +194,29 @@ def test_missing_server_key_is_a_500_not_a_crash(monkeypatch):
     assert response.status_code == 500
     assert response.json() == {"detail": "Server misconfigured."}
     assert "ANTHROPIC_API_KEY" not in response.text
+
+
+def test_one_client_is_reused_across_requests():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    calls = []
+    http = TestClient(create_app(lambda: calls.append(1) or client, api_key=""))
+    for _ in range(3):
+        assert http.post("/v1/summarise", json={"ad": SAMPLE_AD}).is_success
+    assert len(calls) == 1  # one connection pool, not a TLS handshake per request
+
+
+def test_a_failed_client_build_is_retried_on_the_next_request(monkeypatch):
+    monkeypatch.setattr("common.load_dotenv", lambda: None)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    http = TestClient(create_app(api_key=""))
+    assert http.post("/v1/summarise", json={"ad": SAMPLE_AD}).status_code == 500
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")  # operator fixes the config
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    monkeypatch.setattr(d22.common, "make_client", lambda: client)
+    response = http.post("/v1/summarise", json={"ad": SAMPLE_AD})
+    assert response.status_code == 200  # the failure wasn't cached
 
 
 # --- demo ----------------------------------------------------------------------------

@@ -29,13 +29,14 @@ Usage:
 import hmac
 import os
 import sys
+import threading
 from collections.abc import Callable
 from typing import Annotated, Any
 
 import anthropic
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 import common
 from common import DEFAULT_MODEL, response_text
@@ -48,6 +49,9 @@ SAMPLE_AD = "2018 Honda Civic EX, 92,000 km, one owner, new tires. Asking $17,50
 
 
 class AdRequest(BaseModel):
+    # Strip first so the length limits apply to real text: 10 spaces isn't an ad.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     ad: str = Field(min_length=10, max_length=MAX_AD_CHARS, description="The ad's text")
 
 
@@ -100,12 +104,20 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
     expected_key = api_key if api_key is not None else os.environ.get("APP_API_KEY", "")
     factory = client_factory or (lambda: common.make_client())
 
+    clients: list[anthropic.Anthropic] = []  # at most one, built on first use
+    lock = threading.Lock()  # endpoints are sync, so requests run on several threads
+
     def get_client() -> anthropic.Anthropic:
-        try:
-            return factory()
-        except SystemExit as exc:  # make_client exits when the key is missing: fine for a
-            # script, but in a server SystemExit can take the whole process down.
-            raise Upstream(500, "Server misconfigured.") from exc
+        # One client for the app's lifetime: it holds the HTTP connection pool, so a
+        # client per request would pay a fresh TLS handshake on every call.
+        with lock:
+            if not clients:
+                try:
+                    clients.append(factory())
+                except SystemExit as exc:  # make_client exits when the key is missing:
+                    # fine for a script, but in a server it can take the process down.
+                    raise Upstream(500, "Server misconfigured.") from exc
+            return clients[0]
 
     def check_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
         if expected_key and not hmac.compare_digest(
@@ -138,8 +150,10 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
         reply = summarise_reply(client(), PROMPTS["v2"], body.ad)
         if warning := common.stop_warning(reply.stop_reason):
             raise HTTPException(422, warning)
+        if not (summary := response_text(reply).strip()):  # e.g. only a thinking block
+            raise Upstream(502, "Model returned an empty summary.")
         return SummaryResponse(
-            summary=response_text(reply).strip(),
+            summary=summary,
             model=DEFAULT_MODEL,
             usage=Usage(
                 input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens
