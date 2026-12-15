@@ -35,7 +35,7 @@ from typing import Annotated, Any
 import anthropic
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 import common
 from common import DEFAULT_MODEL, response_text
@@ -48,6 +48,9 @@ SAMPLE_AD = "2018 Honda Civic EX, 92,000 km, one owner, new tires. Asking $17,50
 
 
 class AdRequest(BaseModel):
+    # Strip first so the length limits apply to real text: 10 spaces isn't an ad.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     ad: str = Field(min_length=10, max_length=MAX_AD_CHARS, description="The ad's text")
 
 

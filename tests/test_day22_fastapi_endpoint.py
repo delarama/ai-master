@@ -52,6 +52,14 @@ def test_summarise_returns_summary_usage_and_cost():
     assert sent.startswith("<ad>") and SAMPLE_AD in sent  # fenced, as in Day 19
 
 
+def test_ad_is_stripped_before_it_is_sent():
+    client = fake_client()
+    client.messages.create.return_value = reply()
+    assert http_for(client).post("/v1/summarise", json={"ad": f"\n  {SAMPLE_AD}  \n"}).is_success
+    sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
+    assert f">{SAMPLE_AD}<" in sent.replace("\n", "")
+
+
 def test_listing_returns_parsed_fields_and_warnings():
     listing = CarListing(
         make="Honda",
@@ -77,7 +85,15 @@ def test_listing_returns_parsed_fields_and_warnings():
 
 @pytest.mark.parametrize(
     "body",
-    [{}, {"ad": "short"}, {"ad": "x" * (MAX_AD_CHARS + 1)}, {"ad": 123}, {"text": SAMPLE_AD}],
+    [
+        {},
+        {"ad": "short"},
+        {"ad": "x" * (MAX_AD_CHARS + 1)},
+        {"ad": 123},
+        {"text": SAMPLE_AD},
+        {"ad": " " * 50},  # whitespace-only would otherwise pass min_length
+        {"ad": "\n\n  short  \n\n"},  # padding doesn't count toward the minimum
+    ],
 )
 def test_bad_bodies_get_422_before_any_model_call(body):
     client = fake_client()
