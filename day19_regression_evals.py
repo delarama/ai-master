@@ -27,7 +27,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 
 import anthropic
 
@@ -117,15 +117,20 @@ def load_cases(path: Path = DATASET) -> list[Case]:
     return cases
 
 
+def summary_request(system: str, ad: str) -> dict[str, Any]:
+    """Keyword arguments for one summary call, shared by `create` and `stream` (Day 23)."""
+    return {
+        "model": DEFAULT_MODEL,
+        "max_tokens": 1000,
+        "output_config": {"effort": "low"},  # a one-liner; keep a many-sample suite cheap
+        "system": system,
+        "messages": [{"role": "user", "content": fence("ad", ad)}],
+    }
+
+
 def summarise_reply(client: anthropic.Anthropic, system: str, ad: str) -> anthropic.types.Message:
     """The full reply, usage included, for callers that track cost (Day 20)."""
-    return client.messages.create(
-        model=DEFAULT_MODEL,
-        max_tokens=1000,
-        output_config={"effort": "low"},  # a one-liner; keep a many-sample suite cheap
-        system=system,
-        messages=[{"role": "user", "content": fence("ad", ad)}],
-    )
+    return client.messages.create(**summary_request(system, ad))
 
 
 def summarise(client: anthropic.Anthropic, system: str, ad: str) -> str:
