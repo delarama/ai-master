@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import anthropic
 import httpx2
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sdk_fake import fake_client
 
@@ -217,6 +218,14 @@ def test_a_failed_client_build_is_retried_on_the_next_request(monkeypatch):
     monkeypatch.setattr(d22.common, "make_client", lambda: client)
     response = http.post("/v1/summarise", json={"ad": SAMPLE_AD})
     assert response.status_code == 200  # the failure wasn't cached
+
+
+def test_app_state_shares_the_key_check_and_client_with_later_days():
+    client = fake_client()
+    app = create_app(lambda: client, api_key="k")
+    assert app.state.get_client() is client
+    with pytest.raises(HTTPException):
+        app.state.check_key("wrong")
 
 
 # --- demo ----------------------------------------------------------------------------
