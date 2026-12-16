@@ -132,6 +132,8 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
 
     Client = Annotated[ClientFactory, Depends(client_provider)]
     auth = [Depends(check_key)]
+    # Later days add routes to this same app and need the same key check and client.
+    app.state.check_key, app.state.get_client = check_key, get_client
 
     @app.exception_handler(Upstream)
     def upstream_error(_: Request, exc: Upstream) -> JSONResponse:

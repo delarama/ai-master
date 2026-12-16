@@ -54,3 +54,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 20 | Prompt iteration log with confidence intervals | [`day20_prompt_iteration_log.py`](day20_prompt_iteration_log.py) | [notes](notes/day20.md) |
 | 21 | CLI wrapper: stdin, JSON, exit codes, dry run | [`day21_cli.py`](day21_cli.py) | [notes](notes/day21.md) |
 | 22 | FastAPI endpoint: validation, auth, honest status codes | [`day22_fastapi_endpoint.py`](day22_fastapi_endpoint.py) | [notes](notes/day22.md) |
+| 23 | SSE streaming: error timing, terminal events, disconnects | [`day23_sse_streaming.py`](day23_sse_streaming.py) | [notes](notes/day23.md) |

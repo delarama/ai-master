@@ -230,3 +230,13 @@ def test_cli_rejects_a_bad_sample_count_before_any_api_call(bad, capsys):
         d19.parse_args(["--samples", bad])
     assert exit_info.value.code == 2  # argparse usage error, not a traceback
     assert "--samples" in capsys.readouterr().err
+
+
+def test_summary_request_is_what_summarise_sends():
+    from day19_regression_evals import summarise_reply, summary_request
+
+    client = fake_client()
+    summarise_reply(client, PROMPTS["v2"], "2018 Civic <b>")
+    expected = summary_request(PROMPTS["v2"], "2018 Civic <b>")
+    assert client.messages.create.call_args.kwargs == expected
+    assert summary_request("s", "x")["messages"][0]["content"].startswith("<ad>")
