@@ -26,6 +26,16 @@ The hook does two careful things:
 - **The middleware** accepts the caller's `X-Request-ID` only if it matches `[A-Za-z0-9._-]{1,64}`. The id is written into log files, so no newlines and no 10 KB ids. Otherwise it generates a uuid4. Either way the id comes back in the response header.
 - **It's stored in a `ContextVar`.** Starlette copies the context into the thread pool that runs sync endpoints, so the httpx hook deep inside the SDK call can read it. A test checks the id doesn't leak into the next request.
 
+## Read the access log's latency carefully
+For a normal request, `latency_ms` on the `request` line is the whole request. For a **stream** (Day 23) it's the time until the headers went out, because the middleware gets the response back before the body has streamed. That's time-to-first-byte, a useful number but not the full duration. The usage record's `latency_ms` likewise only times the upstream response headers for a stream.
+
+## Operators need the reason, callers don't
+Day 22 tells callers only "Server misconfigured." (500) or "Model service unavailable" (503). With JSON logs in place, it now also logs why, with the trace id attached:
+- a missing key logs the `make_client` message;
+- an upstream failure logs the error class, upstream status and Anthropic's request id.
+
+Bodies and keys are never logged.
+
 ## What is never recorded
 Prompt and reply text. Usage logs get shipped, copied and kept; customer ads don't belong there. A test sends a fake VIN and checks it isn't in the file.
 
