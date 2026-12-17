@@ -81,8 +81,25 @@ def test_parse_sse_follows_the_spec():
     ]
     assert list(parse_sse(lines)) == [
         Event("delta", {"text": "hi"}, "7"),
-        Event("message", [1, 2], None),
+        Event("message", [1, 2], "7"),  # the last id carries over, as the spec says
     ]
+
+
+def test_parse_sse_keeps_the_last_event_id_for_reconnects():
+    lines = [
+        "id: 4",
+        "data: 1",
+        "",
+        "data: 2",
+        "",
+        "id: bad\0id",
+        "data: 3",
+        "",
+        "id:",
+        "data: 4",
+        "",
+    ]
+    assert [e.id for e in parse_sse(lines)] == ["4", "4", "4", ""]  # NUL ignored; empty resets
 
 
 def test_round_trip():
@@ -102,7 +119,7 @@ def test_streams_deltas_then_done_with_usage_and_cost():
     assert response.headers["cache-control"] == "no-cache"
     assert [e.event for e in events] == ["delta", "delta", "done"]
     assert "".join(e.data["text"] for e in events[:-1]) == "2018 Honda Civic, $17,500"
-    assert [e.id for e in events[:-1]] == ["1", "2"]
+    assert [e.id for e in events] == ["1", "2", "2"]  # done carries the last delta's id
     done = events[-1].data
     assert done["complete"] is True and done["warning"] is None
     assert done["usage"] == {"input_tokens": 120, "output_tokens": 30}
@@ -179,9 +196,21 @@ def test_upstream_error_mid_stream_becomes_an_error_event():
 def test_unexpected_error_mid_stream_is_reported_without_details(caplog):
     client = streaming_client(failing_after("2018", RuntimeError("secret internals")))
     response, events = post(client)
-    assert events[-1] == Event("error", {"status": 500, "detail": "Stream interrupted."})
+    assert events[-1] == Event("error", {"status": 500, "detail": "Stream interrupted."}, "1")
     assert "secret internals" not in response.text
     assert "stream failed" in caplog.text  # logged for us, hidden from the caller
+    client.messages.stream.return_value.__exit__.assert_called_once()
+
+
+def test_a_failure_building_the_done_event_still_ends_with_an_error(monkeypatch):
+    def no_price(*_):
+        raise ValueError("No price on file")
+
+    monkeypatch.setattr("day23_sse_streaming.usage_cost", no_price)
+    client = streaming_client()
+    _, events = post(client)
+    assert [e.event for e in events] == ["delta", "delta", "error"]  # never a silent end
+    assert events[-1].data == {"status": 500, "detail": "Stream interrupted."}
     client.messages.stream.return_value.__exit__.assert_called_once()
 
 

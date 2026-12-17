@@ -26,6 +26,8 @@ SSE is a single long HTTP response with `Content-Type: text/event-stream`. Each 
 - **A stream must never just stop.** Every stream ends in `done` or `error`, so a client can tell "finished" from "connection dropped". A cut-off answer (`max_tokens`, refusal) ends with `done` and `"complete": false`, and the client must treat the text it showed as partial.
 - **Hanging up should stop the spending.** When the caller disconnects, Starlette closes the generator, its `with` block exits, and the upstream stream is closed. A smoke test on real uvicorn hung up after 2 of 10 chunks, and upstream closed straight away. A `BackgroundTask` also closes it in case the generator never started (`ExitStack.close()` is idempotent).
 - **Proxies buffer.** `Cache-Control: no-cache` and `X-Accel-Buffering: no` stop caches and nginx from holding the stream until it's complete. Use `curl -N` (no buffering) when testing by hand.
+- **Even the last frame can fail.** The `done` event prices the usage; if that raised (say, a model with no price on file), the stream would end with no terminal event. It's built inside the same `try` block, so the caller gets an `error` event instead. (Fixed in an upkeep run, with a test.)
+- **IDs carry over.** Per the spec, the last `id:` stays set until a new one arrives, so `done` carries the last delta's id. That's what a reconnecting client sends back as `Last-Event-ID`. `parse_sse()` first reset it after every event; it now follows the spec, ignores ids containing NUL, and lets an empty `id:` reset it.
 - **Unexpected errors mid-stream** are logged server-side and sent as a generic `"Stream interrupted."`, never with the exception text.
 
 ## Verified on a real server

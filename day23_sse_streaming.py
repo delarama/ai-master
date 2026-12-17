@@ -90,6 +90,8 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
     Follows the spec's rules: `:` lines are comments (keep-alives), one optional
     space after the colon is dropped, several `data:` lines join with newlines,
     and an event only fires at a blank line, so a cut-off final event is dropped.
+    The last `id` carries over to later events until a new one arrives; it's what
+    a reconnecting client sends back as `Last-Event-ID`.
     """
     event, id_ = "message", None
     data: list[str] = []
@@ -98,7 +100,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
         if not line:
             if data:
                 yield Event(event, json.loads("\n".join(data)), id_)
-            event, data, id_ = "message", [], None
+            event, data = "message", []  # the id is NOT reset: it carries over
             continue
         if line.startswith(":"):
             continue
@@ -108,7 +110,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
             event = value
         elif field == "data":
             data.append(value)
-        elif field == "id":
+        elif field == "id" and "\0" not in value:  # the spec ignores ids with NUL
             id_ = value
 
 
@@ -124,7 +126,9 @@ def frames(stream: Any, stack: ExitStack) -> Iterator[str]:
             for text in stream.text_stream:
                 n += 1
                 yield sse("delta", {"text": text}, id=n)
-            final = stream.get_final_message()
+            # Build the final frame inside the try too: if pricing or the usage
+            # fields fail, the caller still gets an error event, not a silent end.
+            done = done_frame(stream.get_final_message())
         except anthropic.APIError as exc:
             err = translate(exc)
             yield sse("error", {"status": err.status, "detail": err.detail})
@@ -133,21 +137,26 @@ def frames(stream: Any, stack: ExitStack) -> Iterator[str]:
             log.exception("stream failed mid-response")
             yield sse("error", {"status": 500, "detail": "Stream interrupted."})
             return
-        warning = common.stop_warning(final.stop_reason)
-        yield sse(
-            "done",
-            {
-                "complete": warning is None,
-                "warning": warning,
-                "stop_reason": final.stop_reason,
-                "model": DEFAULT_MODEL,
-                "usage": {
-                    "input_tokens": final.usage.input_tokens,
-                    "output_tokens": final.usage.output_tokens,
-                },
-                "cost_usd": round(usage_cost(DEFAULT_MODEL, final.usage), 6),
+        yield done
+
+
+def done_frame(final: Any) -> str:
+    """The terminal `done` event: whether the answer is complete, plus usage and cost."""
+    warning = common.stop_warning(final.stop_reason)
+    return sse(
+        "done",
+        {
+            "complete": warning is None,
+            "warning": warning,
+            "stop_reason": final.stop_reason,
+            "model": DEFAULT_MODEL,
+            "usage": {
+                "input_tokens": final.usage.input_tokens,
+                "output_tokens": final.usage.output_tokens,
             },
-        )
+            "cost_usd": round(usage_cost(DEFAULT_MODEL, final.usage), 6),
+        },
+    )
 
 
 def create_app(client_factory: ClientFactory | None = None, api_key: str | None = None) -> FastAPI:
