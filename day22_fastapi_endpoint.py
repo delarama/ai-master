@@ -27,6 +27,7 @@ Usage:
 """
 
 import hmac
+import logging
 import os
 import sys
 import threading
@@ -43,6 +44,8 @@ from common import DEFAULT_MODEL, response_text
 from day06_structured_output import CarListing, check_listing, extract_listing
 from day19_regression_evals import PROMPTS, summarise_reply
 from pricing import usage_cost
+
+log = logging.getLogger("ai_master.api")
 
 MAX_AD_CHARS = 8000  # a long ad is ~1,500 words; anything bigger is a mistake or abuse
 SAMPLE_AD = "2018 Honda Civic EX, 92,000 km, one owner, new tires. Asking $17,500 OBO."
@@ -116,6 +119,8 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
                     clients.append(factory())
                 except SystemExit as exc:  # make_client exits when the key is missing:
                     # fine for a script, but in a server it can take the process down.
+                    # The caller sees a bland 500; the operator needs the real reason.
+                    log.error("cannot build model client", extra={"reason": str(exc.code)})
                     raise Upstream(500, "Server misconfigured.") from exc
             return clients[0]
 
@@ -141,7 +146,20 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
 
     @app.exception_handler(anthropic.APIError)
     def api_error(request: Request, exc: anthropic.APIError) -> JSONResponse:
-        return upstream_error(request, translate(exc))
+        translated = translate(exc)
+        # Log what the caller doesn't see: the upstream status and Anthropic's request
+        # id (quote it to support). Not the message body, which can echo input.
+        log.log(
+            logging.ERROR if translated.status == 500 else logging.WARNING,
+            "upstream error",
+            extra={
+                "error": type(exc).__name__,
+                "upstream_status": getattr(exc, "status_code", None),
+                "upstream_request_id": getattr(exc, "request_id", None),
+                "status": translated.status,
+            },
+        )
+        return upstream_error(request, translated)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

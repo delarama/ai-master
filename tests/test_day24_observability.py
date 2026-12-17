@@ -238,6 +238,13 @@ def test_json_formatter_includes_trace_id_and_extra_fields():
     assert "RuntimeError: boom" in second["exc"]
 
 
+def test_extra_fields_cannot_overwrite_core_fields():
+    rec = logging.makeLogRecord({"msg": "hi", "levelname": "INFO", "level": "fake", "ts": "x"})
+    entry = json.loads(JsonFormatter().format(rec))
+    assert entry["level"] == "INFO" and entry["extra_level"] == "fake"
+    assert entry["ts"] != "x" and entry["extra_ts"] == "x"
+
+
 def test_json_formatter_drops_uvicorns_colour_codes():
     rec = logging.makeLogRecord({"msg": "started", "color_message": "\x1b[36mstarted\x1b[0m"})
     assert "color_message" not in json.loads(JsonFormatter().format(rec))
@@ -335,6 +342,22 @@ def test_load_records_reports_the_bad_line(tmp_path):
         load_records(path)
     path.write_text('{"ts": "x"}\n')  # missing fields
     with pytest.raises(ValueError, match="usage.jsonl:1"):
+        load_records(path)
+
+
+def test_newer_logs_with_extra_fields_still_load(tmp_path, caplog):
+    path = tmp_path / "usage.jsonl"
+    row = d24.asdict(record()) | {"region": "us-east", "cost_cad": 0.01}
+    path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
+    assert len(load_records(path)) == 2
+    warnings = [r for r in caplog.records if r.getMessage() == "ignored unknown usage fields"]
+    assert len(warnings) == 1 and warnings[0].fields == ["cost_cad", "region"]
+
+
+def test_a_line_that_is_not_an_object_is_rejected(tmp_path):
+    path = tmp_path / "usage.jsonl"
+    path.write_text("[1, 2]\n")
+    with pytest.raises(ValueError, match="usage.jsonl:1: bad usage record"):
         load_records(path)
 
 

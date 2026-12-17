@@ -180,6 +180,24 @@ def test_upstream_errors_map_to_honest_status_codes(exc, status, retry_after):
     assert "sk-ant" not in response.text and "boom" not in response.text  # nothing upstream leaks
 
 
+def test_upstream_errors_are_logged_for_the_operator_without_secrets(caplog):
+    client = fake_client()
+    client.messages.create.side_effect = status_error(anthropic.AuthenticationError, 401)
+    http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    (entry,) = [r for r in caplog.records if r.getMessage() == "upstream error"]
+    assert entry.levelname == "ERROR" and entry.error == "AuthenticationError"
+    assert entry.upstream_status == 401 and entry.status == 500
+    assert "sk-ant" not in caplog.text and "boom" not in caplog.text
+
+
+def test_transient_upstream_errors_are_warnings(caplog):
+    client = fake_client()
+    client.messages.create.side_effect = status_error(anthropic.RateLimitError, 429)
+    http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    (entry,) = [r for r in caplog.records if r.getMessage() == "upstream error"]
+    assert entry.levelname == "WARNING" and entry.status == 429
+
+
 def test_translate_hides_why_our_key_failed():
     assert (
         translate(status_error(anthropic.PermissionDeniedError, 403)).detail
@@ -195,6 +213,14 @@ def test_missing_server_key_is_a_500_not_a_crash(monkeypatch):
     assert response.status_code == 500
     assert response.json() == {"detail": "Server misconfigured."}
     assert "ANTHROPIC_API_KEY" not in response.text
+
+
+def test_missing_server_key_is_logged_with_the_reason(monkeypatch, caplog):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("common.load_dotenv", lambda: None)
+    TestClient(create_app(api_key="")).post("/v1/summarise", json={"ad": SAMPLE_AD})
+    (entry,) = [r for r in caplog.records if r.getMessage() == "cannot build model client"]
+    assert "ANTHROPIC_API_KEY is not set" in entry.reason
 
 
 def test_one_client_is_reused_across_requests():
