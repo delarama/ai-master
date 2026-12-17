@@ -185,6 +185,18 @@ def test_unexpected_error_mid_stream_is_reported_without_details(caplog):
     client.messages.stream.return_value.__exit__.assert_called_once()
 
 
+def test_a_failure_building_the_done_event_still_ends_with_an_error(monkeypatch):
+    def no_price(*_):
+        raise ValueError("No price on file")
+
+    monkeypatch.setattr("day23_sse_streaming.usage_cost", no_price)
+    client = streaming_client()
+    _, events = post(client)
+    assert [e.event for e in events] == ["delta", "delta", "error"]  # never a silent end
+    assert events[-1].data == {"status": 500, "detail": "Stream interrupted."}
+    client.messages.stream.return_value.__exit__.assert_called_once()
+
+
 def test_caller_hanging_up_closes_the_upstream_stream():
     upstream = MagicMock()
     stack = ExitStack()
