@@ -345,6 +345,22 @@ def test_load_records_reports_the_bad_line(tmp_path):
         load_records(path)
 
 
+def test_newer_logs_with_extra_fields_still_load(tmp_path, caplog):
+    path = tmp_path / "usage.jsonl"
+    row = d24.asdict(record()) | {"region": "us-east", "cost_cad": 0.01}
+    path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
+    assert len(load_records(path)) == 2
+    warnings = [r for r in caplog.records if r.getMessage() == "ignored unknown usage fields"]
+    assert len(warnings) == 1 and warnings[0].fields == ["cost_cad", "region"]
+
+
+def test_a_line_that_is_not_an_object_is_rejected(tmp_path):
+    path = tmp_path / "usage.jsonl"
+    path.write_text("[1, 2]\n")
+    with pytest.raises(ValueError, match="usage.jsonl:1: bad usage record"):
+        load_records(path)
+
+
 def test_percentile_is_nearest_rank():
     values = list(range(1, 101))
     assert (percentile(values, 50), percentile(values, 95), percentile(values, 100)) == (

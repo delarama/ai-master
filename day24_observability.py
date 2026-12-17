@@ -41,7 +41,7 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
@@ -292,15 +292,25 @@ def create_traced_app(
 
 
 def load_records(path: Path) -> list[UsageRecord]:
-    records = []
+    """Read a usage log. Fields this version doesn't know are skipped (and reported
+    once), so an older dashboard can still read a log written by newer code.
+    Missing or malformed fields are still an error, with the line number."""
+    known = {f.name for f in fields(UsageRecord)}
+    records, unknown = [], set()
     with path.open(encoding="utf-8") as f:
         for lineno, line in enumerate(f, 1):
             if not line.strip():
                 continue
             try:
-                records.append(UsageRecord(**json.loads(line)))
+                row = json.loads(line)
+                if not isinstance(row, dict):
+                    raise TypeError("not a JSON object")
+                unknown |= row.keys() - known
+                records.append(UsageRecord(**{k: v for k, v in row.items() if k in known}))
             except (ValueError, TypeError) as exc:
                 raise ValueError(f"{path.name}:{lineno}: bad usage record ({exc})") from None
+    if unknown:
+        log.warning("ignored unknown usage fields", extra={"fields": sorted(unknown)})
     return records
 
 
