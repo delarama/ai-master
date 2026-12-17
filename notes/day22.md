@@ -42,3 +42,5 @@ Without `--serve`, the script sends one request through the app in-process and p
 - Map upstream failures to status codes your callers can act on: retry (429/503), fix the request (422), or page someone (500).
 - Validate before you pay, and make sure validation really runs first.
 - Never forward upstream error text; it can contain keys, request IDs or internals.
+
+**Next:** Day 23 adds `POST /v1/summarise/stream` to this same app, streaming the summary as Server-Sent Events ([notes](day23.md)).
