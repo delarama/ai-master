@@ -238,6 +238,13 @@ def test_json_formatter_includes_trace_id_and_extra_fields():
     assert "RuntimeError: boom" in second["exc"]
 
 
+def test_extra_fields_cannot_overwrite_core_fields():
+    rec = logging.makeLogRecord({"msg": "hi", "levelname": "INFO", "level": "fake", "ts": "x"})
+    entry = json.loads(JsonFormatter().format(rec))
+    assert entry["level"] == "INFO" and entry["extra_level"] == "fake"
+    assert entry["ts"] != "x" and entry["extra_ts"] == "x"
+
+
 def test_json_formatter_drops_uvicorns_colour_codes():
     rec = logging.makeLogRecord({"msg": "started", "color_message": "\x1b[36mstarted\x1b[0m"})
     assert "color_message" not in json.loads(JsonFormatter().format(rec))

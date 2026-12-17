@@ -85,7 +85,12 @@ class JsonFormatter(logging.Formatter):
         }
         if trace_id := trace_id_var.get():
             entry["trace_id"] = trace_id
-        entry.update({k: v for k, v in vars(record).items() if k not in _STANDARD_ATTRS})
+        for key, value in vars(record).items():
+            if key in _STANDARD_ATTRS:
+                continue
+            if key in entry and entry[key] != value:
+                key = f"extra_{key}"  # never let extra={"level": ...} overwrite a core field
+            entry[key] = value
         if record.exc_info:
             entry["exc"] = self.formatException(record.exc_info)
         return json.dumps(entry, default=str)
