@@ -90,6 +90,8 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
     Follows the spec's rules: `:` lines are comments (keep-alives), one optional
     space after the colon is dropped, several `data:` lines join with newlines,
     and an event only fires at a blank line, so a cut-off final event is dropped.
+    The last `id` carries over to later events until a new one arrives; it's what
+    a reconnecting client sends back as `Last-Event-ID`.
     """
     event, id_ = "message", None
     data: list[str] = []
@@ -98,7 +100,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
         if not line:
             if data:
                 yield Event(event, json.loads("\n".join(data)), id_)
-            event, data, id_ = "message", [], None
+            event, data = "message", []  # the id is NOT reset: it carries over
             continue
         if line.startswith(":"):
             continue
@@ -108,7 +110,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
             event = value
         elif field == "data":
             data.append(value)
-        elif field == "id":
+        elif field == "id" and "\0" not in value:  # the spec ignores ids with NUL
             id_ = value
 
 
