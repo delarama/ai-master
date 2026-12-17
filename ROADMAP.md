@@ -34,7 +34,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 21 — CLI wrapper with argparse
 - [x] Day 22 — FastAPI endpoint around a prompt
 - [x] Day 23 — Streaming over HTTP (SSE)
-- [ ] Day 24 — Logging, tracing & usage dashboards
+- [x] Day 24 — Logging, tracing & usage dashboards
 - [ ] Day 25 — Capstone: negotiation-coach agent combining tools, memory & evals
 
 ## Rules for daily work
