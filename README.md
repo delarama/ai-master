@@ -10,7 +10,7 @@ See [ROADMAP.md](ROADMAP.md) for the full plan.
 | 1. API fundamentals | 01–07 | ✅ complete |
 | 2. Tools & agents | 08–14 | ✅ complete ([recap](notes/track2-recap.md)) |
 | 3. Retrieval & evaluation | 15–20 | ✅ complete ([recap](notes/track3-recap.md)) |
-| 4. Shipping | 21–25 | in progress |
+| 4. Shipping | 21–25 | ✅ complete ([recap](notes/track4-recap.md)) |
 
 ## Setup
 ```bash
@@ -56,3 +56,4 @@ Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 | 22 | FastAPI endpoint: validation, auth, honest status codes | [`day22_fastapi_endpoint.py`](day22_fastapi_endpoint.py) | [notes](notes/day22.md) |
 | 23 | SSE streaming: error timing, terminal events, disconnects | [`day23_sse_streaming.py`](day23_sse_streaming.py) | [notes](notes/day23.md) |
 | 24 | Observability: JSON logs, trace ids, per-attempt usage, dashboard | [`day24_observability.py`](day24_observability.py) | [notes](notes/day24.md) |
+| 25 | Capstone: negotiation coach with tools, memory, guardrails, evals | [`day25_negotiation_coach.py`](day25_negotiation_coach.py) | [notes](notes/day25.md) |
