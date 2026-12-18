@@ -31,6 +31,9 @@ The Tool Runner sends the error back to the model as an `is_error` tool result, 
 ## Memory that survives a crash and a bad id
 - **Atomic writes:** a temp file in the same folder, then `os.replace`. A test makes `json.dump` crash mid-save and checks the previous version is intact and no temp file is left.
 - **Path-safe ids:** a deal id becomes a file name, so it must match `[a-z0-9][a-z0-9-]{0,39}`. `../etc/passwd` is rejected.
+- **No lost updates:** every save bumps a `version`. If the file on disk has moved on since this copy was loaded (phone and laptop on the same deal), `save_deal` raises `StaleDealError` instead of erasing the other session's offers. The check and the rename aren't one atomic step, so this catches the common case, not a true race.
+- **Damaged files are loud:** a truncated or malformed deal file raises an error naming the file. Starting over silently would forget every offer.
+- **Bounded notes:** `remember()` stores short facts for next session (the seller's deadline, an admitted flaw): 200 characters each, duplicates ignored, newest 20 kept. Memory goes into every prompt, so unbounded memory means unbounded cost.
 - **Tools write to memory:** offers are saved by `record_offer`, not by parsing the model's prose. The demo's second session knows about the $18,500 ask only because session 1 saved it to disk.
 
 ## The eval suite
