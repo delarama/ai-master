@@ -32,7 +32,7 @@ import os
 import re
 import tempfile
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -77,6 +77,7 @@ class Deal:
     walk_away_usd: int  # private: the most you'll pay. Never goes in a seller script.
     offers: list[Offer] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    version: int = 0  # bumped on every save; catches two sessions overwriting each other
 
     def __post_init__(self) -> None:
         if not DEAL_ID_RE.fullmatch(self.deal_id):
@@ -107,19 +108,37 @@ def deal_path(deal_id: str, root: Path = MEMORY_DIR) -> Path:
     return root / f"{deal_id}.json"
 
 
+class StaleDealError(Exception):
+    """Someone saved this deal after we loaded it; saving now would erase their offers."""
+
+
 def save_deal(deal: Deal, root: Path = MEMORY_DIR) -> Path:
     """Write atomically: a temp file in the same folder, then rename over the old
-    one. A crash mid-write leaves the previous version, never half a file."""
+    one. A crash mid-write leaves the previous version, never half a file.
+
+    Refuses to save over a newer version (two sessions on one deal: the second
+    save would silently drop the first one's offers). The check and the rename
+    aren't one atomic step, so this catches the common case, not a true race.
+    """
     path = deal_path(deal.deal_id, root)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        on_disk = load_deal(deal.deal_id, root)
+        if on_disk is not None and on_disk.version != deal.version:
+            raise StaleDealError(
+                f"{path.name} is at version {on_disk.version}, but this copy was loaded at "
+                f"version {deal.version}. Reload the deal and apply the change again."
+            )
+    saved = replace(deal, version=deal.version + 1)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{deal.deal_id}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(asdict(deal), f, indent=2)
+            json.dump(asdict(saved), f, indent=2)
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+    deal.version = saved.version  # only once it's really on disk
     return path
 
 
