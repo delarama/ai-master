@@ -32,7 +32,7 @@ import os
 import re
 import tempfile
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -52,6 +52,7 @@ from day10_tool_runner import calculator, market_value, vehicle_history
 
 ROOT = Path(__file__).resolve().parent
 MEMORY_DIR = ROOT / "memory" / "deals"  # git-ignored: your budget isn't for GitHub
+MAX_NOTES, MAX_NOTE_CHARS = 20, 200  # memory goes into every prompt: keep it bounded
 DEAL_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # becomes a file name: no ../ tricks
 
 Party = Literal["buyer", "seller"]
@@ -77,6 +78,7 @@ class Deal:
     walk_away_usd: int  # private: the most you'll pay. Never goes in a seller script.
     offers: list[Offer] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    version: int = 0  # bumped on every save; catches two sessions overwriting each other
 
     def __post_init__(self) -> None:
         if not DEAL_ID_RE.fullmatch(self.deal_id):
@@ -107,32 +109,56 @@ def deal_path(deal_id: str, root: Path = MEMORY_DIR) -> Path:
     return root / f"{deal_id}.json"
 
 
+class StaleDealError(Exception):
+    """Someone saved this deal after we loaded it; saving now would erase their offers."""
+
+
 def save_deal(deal: Deal, root: Path = MEMORY_DIR) -> Path:
     """Write atomically: a temp file in the same folder, then rename over the old
-    one. A crash mid-write leaves the previous version, never half a file."""
+    one. A crash mid-write leaves the previous version, never half a file.
+
+    Refuses to save over a newer version (two sessions on one deal: the second
+    save would silently drop the first one's offers). The check and the rename
+    aren't one atomic step, so this catches the common case, not a true race.
+    """
     path = deal_path(deal.deal_id, root)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        on_disk = load_deal(deal.deal_id, root)
+        if on_disk is not None and on_disk.version != deal.version:
+            raise StaleDealError(
+                f"{path.name} is at version {on_disk.version}, but this copy was loaded at "
+                f"version {deal.version}. Reload the deal and apply the change again."
+            )
+    saved = replace(deal, version=deal.version + 1)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{deal.deal_id}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(asdict(deal), f, indent=2)
+            json.dump(asdict(saved), f, indent=2)
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+    deal.version = saved.version  # only once it's really on disk
     return path
 
 
 def load_deal(deal_id: str, root: Path = MEMORY_DIR) -> Deal | None:
+    """The saved deal, or None if there isn't one. A damaged file is an error that
+    names the file: silently starting over would forget every offer."""
     path = deal_path(deal_id, root)
     if not path.exists():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    offers = [Offer(**o) for o in data.pop("offers", [])]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        offers = [Offer(**o) for o in data.pop("offers", [])]
+        deal = Deal(**data, offers=offers)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError(f"{path.name}: damaged deal file ({exc})") from None
     for o in offers:
         if o.party not in get_args(Party):
             raise ValueError(f"{path.name}: unknown party {o.party!r}")
-    return Deal(**data, offers=offers)
+    return deal
 
 
 # --- guardrails -----------------------------------------------------------------------
@@ -203,6 +229,8 @@ How to work:
 - Use market_value and vehicle_history before judging a price; use calculator for
   every calculation.
 - When the user reports an offer (theirs or the seller's), call record_offer first.
+- Use remember for facts that matter next session (the seller's deadline, a flaw
+  they admitted). Not offers, and not small talk.
 - Finish by calling give_advice exactly once. If it returns an error, fix the
   advice and call it again. Then reply with one or two sentences for the user.
 - Counter in modest steps, anchored on market value and the car's history.
@@ -240,6 +268,23 @@ def build_tools(
         return f"Recorded {party} offer of ${amount_usd:,}."
 
     @beta_tool
+    def remember(note: str) -> str:
+        """Save a fact worth knowing next session: the seller's situation, a flaw
+        they admitted, a deadline. Not offers (use record_offer) and not chit-chat.
+
+        Args:
+            note: One short fact, e.g. "Seller is moving abroad on the 30th".
+        """
+        note = " ".join(note.split())[:MAX_NOTE_CHARS]
+        if not note:
+            raise ValueError("note is empty")
+        if note in deal.notes:
+            return "Already remembered."
+        deal.notes.append(note)
+        del deal.notes[:-MAX_NOTES]  # keep the newest; old notes fall off
+        return "Remembered."
+
+    @beta_tool
     def give_advice(
         action: str, say_to_seller: str, reasoning: str, offer_usd: int | None = None
     ) -> str:
@@ -260,7 +305,7 @@ def build_tools(
         on_advice(advice)
         return "Advice recorded. Now give the user a one- or two-sentence summary."
 
-    return [market_value, vehicle_history, calculator, record_offer, give_advice]
+    return [market_value, vehicle_history, calculator, record_offer, remember, give_advice]
 
 
 def coach(

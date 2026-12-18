@@ -55,6 +55,31 @@ def test_deal_round_trips_through_disk(tmp_path):
     assert load_deal("missing", tmp_path) is None
 
 
+def test_two_sessions_cannot_silently_overwrite_each_other(tmp_path):
+    save_deal(deal(Offer("seller", 18500)), tmp_path)
+    phone, laptop = load_deal("civic", tmp_path), load_deal("civic", tmp_path)
+    phone.offers.append(Offer("buyer", 15500))
+    save_deal(phone, tmp_path)
+    laptop.offers.append(Offer("seller", 17200))
+    with pytest.raises(d25.StaleDealError, match="Reload the deal"):
+        save_deal(laptop, tmp_path)
+    assert load_deal("civic", tmp_path).offers[-1] == Offer("buyer", 15500)  # phone's offer kept
+    fresh = load_deal("civic", tmp_path)
+    fresh.offers.append(Offer("seller", 17200))
+    save_deal(fresh, tmp_path)  # reload, reapply, save: fine
+    assert [o.amount_usd for o in load_deal("civic", tmp_path).offers] == [18500, 15500, 17200]
+
+
+def test_versions_count_saves_and_old_files_without_one_still_load(tmp_path):
+    d = deal()
+    save_deal(d, tmp_path)
+    save_deal(d, tmp_path)
+    assert d.version == 2 and load_deal("civic", tmp_path).version == 2
+    (tmp_path / "old.json").write_text(json.dumps({"deal_id": "old", "vehicle": CIVIC,
+                                                   "walk_away_usd": 1, "offers": []}))  # fmt: skip
+    assert load_deal("old", tmp_path).version == 0
+
+
 def test_save_is_atomic_and_leaves_no_temp_files(tmp_path, monkeypatch):
     save_deal(deal(Offer("seller", 18500)), tmp_path)
 
@@ -62,8 +87,11 @@ def test_save_is_atomic_and_leaves_no_temp_files(tmp_path, monkeypatch):
         raise OSError("disk full")
 
     monkeypatch.setattr(d25.json, "dump", crash)
+    changed = load_deal("civic", tmp_path)
+    changed.offers.append(Offer("seller", 1))
     with pytest.raises(OSError):
-        save_deal(deal(Offer("seller", 1)), tmp_path)
+        save_deal(changed, tmp_path)
+    assert changed.version == 1  # not bumped: the save didn't happen
     assert load_deal("civic", tmp_path).offers == [Offer("seller", 18500)]  # old version intact
     assert [p.name for p in tmp_path.iterdir()] == ["civic.json"]
 
@@ -87,6 +115,17 @@ def test_load_rejects_an_unknown_party(tmp_path):
                     "offers": [{"party": "dealer", "amount_usd": 5}], "notes": []})
     )  # fmt: skip
     with pytest.raises(ValueError, match="unknown party"):
+        load_deal("civic", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "content", ["{not json", "[]", '{"deal_id": "civic"}', '{"deal_id": "civic", "vehicle": "x", '
+    '"walk_away_usd": 1, "offers": [{"amount": 5}]}', '{"deal_id": "civic", "vehicle": "x", '
+    '"walk_away_usd": 1, "colour": "red"}']
+)  # fmt: skip
+def test_a_damaged_deal_file_is_an_error_that_names_the_file(content, tmp_path):
+    (tmp_path / "civic.json").write_text(content)
+    with pytest.raises(ValueError, match="civic.json: damaged deal file"):
         load_deal("civic", tmp_path)
 
 
@@ -273,6 +312,26 @@ def test_bad_tool_input_is_reported_to_the_model_not_raised():
     results = sent[1]["messages"][-1]["content"]
     assert all(r["is_error"] for r in results)
     assert "buyer" in json.dumps(results[0]) and "walk_away" in json.dumps(results[1])
+
+
+def test_remember_keeps_short_unique_bounded_notes(monkeypatch):
+    monkeypatch.setattr(d25, "MAX_NOTES", 3)
+    notes = ["Seller moves abroad on the 30th", "Seller moves abroad on the 30th",
+             "  rear   tire\nworn ", "x" * 500, "", "brakes squeal"]  # fmt: skip
+    client, sent = offline_client(
+        [
+            api_message("m1", [tool_use(f"n{i}", "remember", note=n) for i, n in enumerate(notes)],
+                        "tool_use"),
+            api_message("m2", [text("Noted.")], "end_turn"),
+        ]
+    )  # fmt: skip
+    d = deal()
+    coach(client, d, "FYI")
+    assert d.notes == ["rear tire worn", "x" * d25.MAX_NOTE_CHARS, "brakes squeal"]
+    results = sent[1]["messages"][-1]["content"]
+    assert "Already remembered." in json.dumps(results[1])
+    assert results[4]["is_error"]  # empty note
+    assert "remember" in {t["name"] for t in sent[0]["tools"]}
 
 
 def test_record_offer_rejects_non_positive_amounts():
