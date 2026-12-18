@@ -314,6 +314,26 @@ def test_bad_tool_input_is_reported_to_the_model_not_raised():
     assert "buyer" in json.dumps(results[0]) and "walk_away" in json.dumps(results[1])
 
 
+def test_remember_keeps_short_unique_bounded_notes(monkeypatch):
+    monkeypatch.setattr(d25, "MAX_NOTES", 3)
+    notes = ["Seller moves abroad on the 30th", "Seller moves abroad on the 30th",
+             "  rear   tire\nworn ", "x" * 500, "", "brakes squeal"]  # fmt: skip
+    client, sent = offline_client(
+        [
+            api_message("m1", [tool_use(f"n{i}", "remember", note=n) for i, n in enumerate(notes)],
+                        "tool_use"),
+            api_message("m2", [text("Noted.")], "end_turn"),
+        ]
+    )  # fmt: skip
+    d = deal()
+    coach(client, d, "FYI")
+    assert d.notes == ["rear tire worn", "x" * d25.MAX_NOTE_CHARS, "brakes squeal"]
+    results = sent[1]["messages"][-1]["content"]
+    assert "Already remembered." in json.dumps(results[1])
+    assert results[4]["is_error"]  # empty note
+    assert "remember" in {t["name"] for t in sent[0]["tools"]}
+
+
 def test_record_offer_rejects_non_positive_amounts():
     client, _ = offline_client(
         [

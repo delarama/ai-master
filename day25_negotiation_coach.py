@@ -52,6 +52,7 @@ from day10_tool_runner import calculator, market_value, vehicle_history
 
 ROOT = Path(__file__).resolve().parent
 MEMORY_DIR = ROOT / "memory" / "deals"  # git-ignored: your budget isn't for GitHub
+MAX_NOTES, MAX_NOTE_CHARS = 20, 200  # memory goes into every prompt: keep it bounded
 DEAL_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # becomes a file name: no ../ tricks
 
 Party = Literal["buyer", "seller"]
@@ -228,6 +229,8 @@ How to work:
 - Use market_value and vehicle_history before judging a price; use calculator for
   every calculation.
 - When the user reports an offer (theirs or the seller's), call record_offer first.
+- Use remember for facts that matter next session (the seller's deadline, a flaw
+  they admitted). Not offers, and not small talk.
 - Finish by calling give_advice exactly once. If it returns an error, fix the
   advice and call it again. Then reply with one or two sentences for the user.
 - Counter in modest steps, anchored on market value and the car's history.
@@ -265,6 +268,23 @@ def build_tools(
         return f"Recorded {party} offer of ${amount_usd:,}."
 
     @beta_tool
+    def remember(note: str) -> str:
+        """Save a fact worth knowing next session: the seller's situation, a flaw
+        they admitted, a deadline. Not offers (use record_offer) and not chit-chat.
+
+        Args:
+            note: One short fact, e.g. "Seller is moving abroad on the 30th".
+        """
+        note = " ".join(note.split())[:MAX_NOTE_CHARS]
+        if not note:
+            raise ValueError("note is empty")
+        if note in deal.notes:
+            return "Already remembered."
+        deal.notes.append(note)
+        del deal.notes[:-MAX_NOTES]  # keep the newest; old notes fall off
+        return "Remembered."
+
+    @beta_tool
     def give_advice(
         action: str, say_to_seller: str, reasoning: str, offer_usd: int | None = None
     ) -> str:
@@ -285,7 +305,7 @@ def build_tools(
         on_advice(advice)
         return "Advice recorded. Now give the user a one- or two-sentence summary."
 
-    return [market_value, vehicle_history, calculator, record_offer, give_advice]
+    return [market_value, vehicle_history, calculator, record_offer, remember, give_advice]
 
 
 def coach(
