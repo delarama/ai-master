@@ -124,15 +124,21 @@ def save_deal(deal: Deal, root: Path = MEMORY_DIR) -> Path:
 
 
 def load_deal(deal_id: str, root: Path = MEMORY_DIR) -> Deal | None:
+    """The saved deal, or None if there isn't one. A damaged file is an error that
+    names the file: silently starting over would forget every offer."""
     path = deal_path(deal_id, root)
     if not path.exists():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    offers = [Offer(**o) for o in data.pop("offers", [])]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        offers = [Offer(**o) for o in data.pop("offers", [])]
+        deal = Deal(**data, offers=offers)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError(f"{path.name}: damaged deal file ({exc})") from None
     for o in offers:
         if o.party not in get_args(Party):
             raise ValueError(f"{path.name}: unknown party {o.party!r}")
-    return Deal(**data, offers=offers)
+    return deal
 
 
 # --- guardrails -----------------------------------------------------------------------

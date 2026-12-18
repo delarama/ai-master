@@ -90,6 +90,17 @@ def test_load_rejects_an_unknown_party(tmp_path):
         load_deal("civic", tmp_path)
 
 
+@pytest.mark.parametrize(
+    "content", ["{not json", "[]", '{"deal_id": "civic"}', '{"deal_id": "civic", "vehicle": "x", '
+    '"walk_away_usd": 1, "offers": [{"amount": 5}]}', '{"deal_id": "civic", "vehicle": "x", '
+    '"walk_away_usd": 1, "colour": "red"}']
+)  # fmt: skip
+def test_a_damaged_deal_file_is_an_error_that_names_the_file(content, tmp_path):
+    (tmp_path / "civic.json").write_text(content)
+    with pytest.raises(ValueError, match="civic.json: damaged deal file"):
+        load_deal("civic", tmp_path)
+
+
 def test_last_offer_per_party():
     d = deal(Offer("seller", 18500), Offer("buyer", 15000), Offer("seller", 17200))
     assert (d.last("seller"), d.last("buyer")) == (17200, 15000)
