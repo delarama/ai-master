@@ -35,7 +35,7 @@ note in `notes/dayNN.md` covering what it shows and what I learned.
 - [x] Day 22 — FastAPI endpoint around a prompt
 - [x] Day 23 — Streaming over HTTP (SSE)
 - [x] Day 24 — Logging, tracing & usage dashboards
-- [ ] Day 25 — Capstone: negotiation-coach agent combining tools, memory & evals
+- [x] Day 25 — Capstone: negotiation-coach agent combining tools, memory & evals
 
 ## Rules for daily work
 - Everything must run (`python dayNN_*.py`) with only `ANTHROPIC_API_KEY` in `.env`.
