@@ -205,6 +205,15 @@ def test_bad_advice_is_caught(advice, problem):
     assert any(problem in p for p in check_advice(advice, d)), check_advice(advice, d)
 
 
+def test_no_raising_before_the_seller_answers():
+    waiting = deal(Offer("seller", 18500), Offer("buyer", 15000))
+    assert any(
+        "bidding" in p or "hasn't answered" in p for p in check_advice(counter(15500), waiting)
+    )
+    answered = deal(Offer("seller", 18500), Offer("buyer", 15000), Offer("seller", 17200))
+    assert check_advice(counter(15500), answered) == []
+
+
 def test_accept_rules():
     assert check_advice(Advice("accept", None, "Deal.", "r"), deal(Offer("seller", 16000))) == []
     assert check_advice(Advice("accept", 16000, "Deal.", "r"), deal(Offer("seller", 16000))) == []

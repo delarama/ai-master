@@ -200,6 +200,9 @@ def check_advice(advice: Advice, deal: Deal) -> list[str]:
     problems = []
     ask, ours, limit = deal.last("seller"), deal.last("buyer"), deal.walk_away_usd
     if advice.action == "counter":
+        if deal.offers and deal.offers[-1].party == "buyer":
+            # Raising again before the seller answers is bidding against yourself.
+            problems.append("the seller hasn't answered our last offer yet: wait, don't raise")
         if advice.offer_usd is None:
             problems.append("a counter-offer needs offer_usd")
         else:
