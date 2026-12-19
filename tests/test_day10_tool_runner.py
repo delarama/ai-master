@@ -29,17 +29,19 @@ def test_tools_call_the_shared_logic():
 
 
 def test_runner_drives_parallel_tools_then_answers():
-    client, sent = offline_client([
-        api_message(
-            "m1",
-            [
-                tool_use("a", "vehicle_history", vin="2HGFC2F59JH000001"),
-                tool_use("b", "calculator", expression="18000*0.8"),
-            ],
-            "tool_use",
-        ),
-        api_message("m2", [{"type": "text", "text": "Offer $14,400."}], "end_turn"),
-    ])
+    client, sent = offline_client(
+        [
+            api_message(
+                "m1",
+                [
+                    tool_use("a", "vehicle_history", vin="2HGFC2F59JH000001"),
+                    tool_use("b", "calculator", expression="18000*0.8"),
+                ],
+                "tool_use",
+            ),
+            api_message("m2", [{"type": "text", "text": "Offer $14,400."}], "end_turn"),
+        ]
+    )
 
     run = run_with_tool_runner(client, "Is $18,000 fair?")
 
@@ -52,10 +54,12 @@ def test_runner_drives_parallel_tools_then_answers():
 
 
 def test_runner_reports_tool_errors_to_the_model():
-    client, sent = offline_client([
-        api_message("m1", [tool_use("a", "vehicle_history", vin="BAD")], "tool_use"),
-        api_message("m2", [{"type": "text", "text": "That VIN looks invalid."}], "end_turn"),
-    ])
+    client, sent = offline_client(
+        [
+            api_message("m1", [tool_use("a", "vehicle_history", vin="BAD")], "tool_use"),
+            api_message("m2", [{"type": "text", "text": "That VIN looks invalid."}], "end_turn"),
+        ]
+    )
 
     run = run_with_tool_runner(client, "Check VIN BAD")
 
@@ -66,8 +70,10 @@ def test_runner_reports_tool_errors_to_the_model():
 
 
 def test_max_iterations_caps_the_loop():
-    looping = [api_message(f"m{i}", [tool_use(f"t{i}", "calculator", expression="1+1")], "tool_use")
-               for i in range(5)]
+    looping = [
+        api_message(f"m{i}", [tool_use(f"t{i}", "calculator", expression="1+1")], "tool_use")
+        for i in range(5)
+    ]
     client, sent = offline_client(looping)
 
     run = run_with_tool_runner(client, "loop forever", max_iterations=2)
@@ -82,9 +88,11 @@ def test_every_tool_has_a_description(tool):
 
 
 def test_cut_off_final_answer_is_flagged():
-    client, _ = offline_client([
-        api_message("m1", [{"type": "text", "text": "The fair price is"}], "max_tokens"),
-    ])
+    client, _ = offline_client(
+        [
+            api_message("m1", [{"type": "text", "text": "The fair price is"}], "max_tokens"),
+        ]
+    )
     run = run_with_tool_runner(client, "q")
     assert run.answer.startswith("The fair price is")
     assert "cut off at max_tokens" in run.answer

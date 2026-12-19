@@ -3,6 +3,7 @@
 Same negotiation persona as Day 01, but the reply is printed token-by-token
 as it is generated, and we report time-to-first-token and total time.
 """
+
 import time
 from dataclasses import dataclass
 

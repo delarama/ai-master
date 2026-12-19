@@ -39,18 +39,36 @@ QUESTIONS = [
 ]
 
 _TOPICS = [
-    ("Returns", "Buyers may return a vehicle within 7 days or 400 km, whichever comes first. "
-     "The dealership pays for the return inspection unless the car was damaged after sale."),
-    ("Discounts", "Salespeople may approve discounts up to $500. Discounts from $501 to $2,000 "
-     "need a sales manager; anything larger needs the general manager in writing."),
-    ("Test drives", "Before a test drive, photocopy a valid driver's licence, confirm insurance, "
-     "and record the odometer. Drives are limited to 30 minutes with staff present."),
-    ("Trade-ins", "Trade-in offers are valid for 5 days and require a lien search and a "
-     "completed condition report signed by the appraiser."),
-    ("Financing", "Quote the APR and the total cost of borrowing on every finance offer. "
-     "Never state a monthly payment without the term and APR next to it."),
-    ("Warranty", "Certified vehicles carry 12 months or 20,000 km of powertrain coverage. "
-     "Warranty claims must be filed within 14 days of the fault being found."),
+    (
+        "Returns",
+        "Buyers may return a vehicle within 7 days or 400 km, whichever comes first. "
+        "The dealership pays for the return inspection unless the car was damaged after sale.",
+    ),
+    (
+        "Discounts",
+        "Salespeople may approve discounts up to $500. Discounts from $501 to $2,000 "
+        "need a sales manager; anything larger needs the general manager in writing.",
+    ),
+    (
+        "Test drives",
+        "Before a test drive, photocopy a valid driver's licence, confirm insurance, "
+        "and record the odometer. Drives are limited to 30 minutes with staff present.",
+    ),
+    (
+        "Trade-ins",
+        "Trade-in offers are valid for 5 days and require a lien search and a "
+        "completed condition report signed by the appraiser.",
+    ),
+    (
+        "Financing",
+        "Quote the APR and the total cost of borrowing on every finance offer. "
+        "Never state a monthly payment without the term and APR next to it.",
+    ),
+    (
+        "Warranty",
+        "Certified vehicles carry 12 months or 20,000 km of powertrain coverage. "
+        "Warranty claims must be filed within 14 days of the fault being found.",
+    ),
 ]
 
 
@@ -116,8 +134,10 @@ def check_caching(usages: list[Any]) -> str | None:
     if not any(u.cache_creation_input_tokens for u in usages):
         return "Nothing was cached: is the prefix under the model's minimum (512 tokens)?"
     if not any(u.cache_read_input_tokens for u in usages[1:]):
-        return ("The cache was written but never read: something in the prefix changes "
-                "between requests (a timestamp, a random ID, reordered tools?).")
+        return (
+            "The cache was written but never read: something in the prefix changes "
+            "between requests (a timestamp, a random ID, reordered tools?)."
+        )
     return None
 
 
@@ -131,10 +151,14 @@ if __name__ == "__main__":
             u = reply.usage
             usages.append(u)
             print(f"Q: {question}\nA: {response_text(reply)}")
-            print(f"   [written {u.cache_creation_input_tokens or 0}, read "
-                  f"{u.cache_read_input_tokens or 0}, uncached {u.input_tokens} tokens]\n")
+            print(
+                f"   [written {u.cache_creation_input_tokens or 0}, read "
+                f"{u.cache_read_input_tokens or 0}, uncached {u.input_tokens} tokens]\n"
+            )
         cost = input_cost(usages)
-        print(f"Input cost: {format_usd(cost.with_cache)} with caching vs "
-              f"{format_usd(cost.without_cache)} without ({cost.saved_percent:.0f}% saved)")
+        print(
+            f"Input cost: {format_usd(cost.with_cache)} with caching vs "
+            f"{format_usd(cost.without_cache)} without ({cost.saved_percent:.0f}% saved)"
+        )
         if warning := check_caching(usages):
             print(f"WARNING: {warning}")

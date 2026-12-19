@@ -66,7 +66,11 @@ def test_fixed_size_rejects_bad_settings(size, overlap):
 
 def test_split_sentences_breaks_on_sentence_ends_and_newlines():
     assert split_sentences("One. Two? Three!\n- bullet\n\n## Head") == [
-        "One.", "Two?", "Three!", "- bullet", "## Head"
+        "One.",
+        "Two?",
+        "Three!",
+        "- bullet",
+        "## Head",
     ]
 
 

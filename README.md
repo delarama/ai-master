@@ -7,7 +7,7 @@ See [ROADMAP.md](ROADMAP.md) for the full plan.
 
 | Track | Days | Status |
 |---|---|---|
-| 1. API fundamentals | 01–07 | ✅ complete |
+| 1. API fundamentals | 01–07 | ✅ complete ([recap](notes/track1-recap.md)) |
 | 2. Tools & agents | 08–14 | ✅ complete ([recap](notes/track2-recap.md)) |
 | 3. Retrieval & evaluation | 15–20 | ✅ complete ([recap](notes/track3-recap.md)) |
 | 4. Shipping | 21–25 | ✅ complete ([recap](notes/track4-recap.md)) |
@@ -18,6 +18,16 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # then paste your key into .env
 ```
+
+## Try it
+With a key in `.env`:
+```bash
+python day25_negotiation_coach.py                 # the capstone: a coach with tools, memory and guardrails
+python day21_cli.py ask 'Is $17,500 fair for a 2018 Civic with 92,000 km?'
+python day24_observability.py --serve             # the HTTP API (Days 22-23) with tracing; docs at /docs
+python day24_observability.py --report            # what your calls cost, from logs/usage.jsonl
+```
+Every script also runs as a test without a key: `make check` drives each demo against a signature-checked fake.
 
 ## Development
 ```bash

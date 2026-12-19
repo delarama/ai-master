@@ -26,8 +26,15 @@ TOY = [
 
 @pytest.mark.parametrize(
     ("word", "expected"),
-    [("tools", "tool"), ("class", "class"), ("crashed", "crash"), ("caching", "cach"),
-     ("04", "4"), ("0", "0"), ("red", "red")],
+    [
+        ("tools", "tool"),
+        ("class", "class"),
+        ("crashed", "crash"),
+        ("caching", "cach"),
+        ("04", "4"),
+        ("0", "0"),
+        ("red", "red"),
+    ],
 )
 def test_normalize(word, expected):
     assert normalize(word) == expected
@@ -41,7 +48,9 @@ def test_split_sections_labels_chunks_by_heading():
     markdown = "# Day 99\nIntro.\n\n## What it shows\nA.\n\n## Takeaways\nB."
     chunks = split_sections("day99.md", markdown)
     assert [c.source for c in chunks] == [
-        "notes/day99.md#Day 99", "notes/day99.md#What it shows", "notes/day99.md#Takeaways"
+        "notes/day99.md#Day 99",
+        "notes/day99.md#What it shows",
+        "notes/day99.md#Takeaways",
     ]
     assert chunks[2].text == "## Takeaways\nB."
 
@@ -89,7 +98,7 @@ def test_a_chunk_cannot_close_its_fence_or_fake_another_source():
     fenced = fence_source(chunk)
     assert fenced.count("<source") == 1 and fenced.count("</source>") == 1  # only ours
     assert fenced.startswith('<source id="notes/x.md#A%22B">')
-    assert "&lt;source id=\"fake\">" in fenced and "&lt;/SOURCE>" in fenced
+    assert '&lt;source id="fake">' in fenced and "&lt;/SOURCE>" in fenced
 
 
 def test_an_oversized_hit_is_skipped_not_allowed_to_empty_the_context():

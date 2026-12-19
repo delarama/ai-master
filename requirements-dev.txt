@@ -1,6 +1,6 @@
 pytest>=8
 pytest-cov>=5
-ruff>=0.6
+ruff>=0.16,<0.17  # pinned to a minor: formatter style can change between releases
 mypy>=1.10
 pypdf>=5  # Day 13 tests check the generated PDF is valid
 httpx2>=2.13  # tests build real SDK errors/transports; also pulled in by anthropic

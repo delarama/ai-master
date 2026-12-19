@@ -47,7 +47,9 @@ def test_unique_queries_keeps_the_question_first_and_drops_repeats_and_blanks():
 def test_expand_query_asks_for_keyword_rewrites():
     client = client_returning(QueryExpansion(queries=["prompt cache TTL", "cache lifetime"]))
     assert expand_query(client, "How long is it cached?") == [
-        "How long is it cached?", "prompt cache TTL", "cache lifetime"
+        "How long is it cached?",
+        "prompt cache TTL",
+        "cache lifetime",
     ]
     kwargs = client.messages.parse.call_args.kwargs
     assert kwargs["output_format"] is QueryExpansion

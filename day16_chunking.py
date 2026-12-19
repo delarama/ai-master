@@ -121,8 +121,7 @@ def recursive_split(text: str, max_chars: int, separators: Sequence[str] = SEPAR
 
 def by_recursive(name: str, text: str, max_chars: int = MAX_CHARS) -> list[Chunk]:
     return [
-        Chunk(f"notes/{name}@r{i}", part)
-        for i, part in enumerate(recursive_split(text, max_chars))
+        Chunk(f"notes/{name}@r{i}", part) for i, part in enumerate(recursive_split(text, max_chars))
     ]
 
 
