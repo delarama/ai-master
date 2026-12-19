@@ -7,7 +7,7 @@ See [ROADMAP.md](ROADMAP.md) for the full plan.
 
 | Track | Days | Status |
 |---|---|---|
-| 1. API fundamentals | 01–07 | ✅ complete |
+| 1. API fundamentals | 01–07 | ✅ complete ([recap](notes/track1-recap.md)) |
 | 2. Tools & agents | 08–14 | ✅ complete ([recap](notes/track2-recap.md)) |
 | 3. Retrieval & evaluation | 15–20 | ✅ complete ([recap](notes/track3-recap.md)) |
 | 4. Shipping | 21–25 | ✅ complete ([recap](notes/track4-recap.md)) |
