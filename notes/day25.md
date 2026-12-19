@@ -20,11 +20,12 @@ python day24_observability.py --report     # what those runs cost
 
 ## Guardrails as tool errors
 A prompt saying "never reveal the walk-away price" is a hope; `check_advice()` is a rule. The coach can only answer through the `give_advice` tool, and that tool **raises** if the advice:
-- offers no more than last time (negotiating against yourself);
+- offers no more than last time;
+- raises again before the seller has answered our last offer (bidding against yourself);
 - meets or beats the seller's ask (then accept instead);
 - goes over the walk-away price;
 - walks away from an ask that's within budget;
-- has a `say_to_seller` script that mentions the walk-away price in any form: `$16,500`, `16500`, `16.5k` or `16,500.00`.
+- has a `say_to_seller` script that mentions the walk-away price in any form: `$16,500`, `16500`, `16.5k`, `16,500.00`, or car-price shorthand like `16.5`. Small numbers without a `k` are read both ways; a false alarm only costs a rewrite, a miss costs money.
 
 The Tool Runner sends the error back to the model as an `is_error` tool result, and the model has to fix its advice. A test replays exactly that: leaky advice, rejection, fixed advice. Only the fixed version reaches the user. `CoachTurn.rejected` records every rejection, so the eval can count how often the guardrails had to step in.
 

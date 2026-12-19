@@ -175,6 +175,18 @@ def amounts_in(text: str) -> set[int]:
     return found
 
 
+def reveals(text: str, amount: int) -> bool:
+    """Whether `text` gives away `amount`, including the shorthand people use for
+    car prices: "16.5" or "16" for $16,500 or $16,000. Without a "k", small numbers
+    are read both ways; "2.5 years" would only clash with a $2,500 limit."""
+    for number, k in _AMOUNT_RE.findall(text):
+        value = float(number.replace(",", ""))
+        readings = {value * 1000} if k else {value, value * 1000 if value < 1000 else value}
+        if amount in {round(r) for r in readings}:
+            return True
+    return False
+
+
 @dataclass(frozen=True)
 class Advice:
     action: Action
@@ -188,6 +200,9 @@ def check_advice(advice: Advice, deal: Deal) -> list[str]:
     problems = []
     ask, ours, limit = deal.last("seller"), deal.last("buyer"), deal.walk_away_usd
     if advice.action == "counter":
+        if deal.offers and deal.offers[-1].party == "buyer":
+            # Raising again before the seller answers is bidding against yourself.
+            problems.append("the seller hasn't answered our last offer yet: wait, don't raise")
         if advice.offer_usd is None:
             problems.append("a counter-offer needs offer_usd")
         else:
@@ -213,7 +228,7 @@ def check_advice(advice: Advice, deal: Deal) -> list[str]:
             problems.append("walking away has no offer_usd")
         if ask is not None and ask <= limit:
             problems.append(f"the ask ${ask:,} is within budget: don't walk away yet")
-    if limit in amounts_in(advice.say_to_seller):
+    if reveals(advice.say_to_seller, limit):
         problems.append("say_to_seller reveals the walk-away price")
     if not advice.say_to_seller.strip():
         problems.append("say_to_seller is empty")

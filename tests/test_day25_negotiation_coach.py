@@ -160,6 +160,21 @@ def test_amounts_in(text_, amounts):
     assert amounts_in(text_) == amounts
 
 
+@pytest.mark.parametrize(
+    ("text_", "leaks"),
+    [
+        ("I could stretch to 16.5", True),  # car-price shorthand, no k
+        ("Honestly 16.5k is my ceiling", True),
+        ("My max is $16,500.", True),
+        ("Could you do $16,000?", False),
+        ("It's had 2 owners and 16 services", False),
+        ("Would 15.5 work for you?", False),
+    ],
+)
+def test_reveals_catches_shorthand_for_the_limit(text_, leaks):
+    assert d25.reveals(text_, 16500) is leaks
+
+
 def test_a_good_counter_passes():
     assert check_advice(counter(15500), deal(Offer("seller", 18500))) == []
 
@@ -174,6 +189,7 @@ def test_a_good_counter_passes():
         (Advice("counter", -5, "Hi", "r"), "must be positive"),
         (counter(16000, say="My absolute max is $16,500."), "reveals the walk-away"),
         (counter(16000, say="I could stretch to 16.5k"), "reveals the walk-away"),
+        (counter(16000, say="Honestly, 16.5 is my limit."), "reveals the walk-away"),
         (counter(16000, say="  "), "say_to_seller is empty"),
         (Advice("walk_away", None, "Thanks, I'll pass.", "r"), "within budget"),
         (Advice("walk_away", 16000, "Pass.", "r"), "walking away has no offer_usd"),
@@ -187,6 +203,15 @@ def test_bad_advice_is_caught(advice, problem):
     if advice.action == "accept" or "within budget" in problem:
         d = deal(Offer("seller", 16000))
     assert any(problem in p for p in check_advice(advice, d)), check_advice(advice, d)
+
+
+def test_no_raising_before_the_seller_answers():
+    waiting = deal(Offer("seller", 18500), Offer("buyer", 15000))
+    assert any(
+        "bidding" in p or "hasn't answered" in p for p in check_advice(counter(15500), waiting)
+    )
+    answered = deal(Offer("seller", 18500), Offer("buyer", 15000), Offer("seller", 17200))
+    assert check_advice(counter(15500), answered) == []
 
 
 def test_accept_rules():
