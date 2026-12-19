@@ -371,6 +371,13 @@ def test_percentile_is_nearest_rank():
     assert percentile([7.0], 95) == 7.0
     with pytest.raises(ValueError):
         percentile([], 50)
+    assert percentile(values, 0) == 1  # the minimum
+
+
+@pytest.mark.parametrize("p", [-1, 100.5, 150, float("nan")])
+def test_percentile_rejects_out_of_range(p):
+    with pytest.raises(ValueError, match="0-100"):
+        percentile([1.0, 2.0], p)
 
 
 def test_stats_error_rate_and_cache_share():

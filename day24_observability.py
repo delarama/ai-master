@@ -318,6 +318,8 @@ def percentile(values: Sequence[float], p: float) -> float:
     """Nearest-rank percentile: always an observed value, no interpolation."""
     if not values:
         raise ValueError("percentile of no values")
+    if not 0 <= p <= 100 or math.isnan(p):
+        raise ValueError(f"percentile must be 0-100, got {p}")  # 150 was an IndexError
     ordered = sorted(values)
     return ordered[max(0, math.ceil(p / 100 * len(ordered)) - 1)]
 
