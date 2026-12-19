@@ -73,20 +73,28 @@ def test_system_prompt_requires_grounding_and_distrust_of_pages():
 
 
 def test_full_run_offline_flags_a_citation_it_never_read():
-    client, sent = offline_client([
-        api_message("m1", [tool_use("s", "search_web", query="2018 civic problems")], "tool_use"),
-        api_message(
-            "m2",
-            [tool_use("a", "fetch_page", url=AC), tool_use("b", "fetch_page", url=FORUM)],
-            "tool_use",
-        ),
-        api_message(
-            "m3",
-            [text(f"A/C condensers fail [{AC}]. Watch oil dilution [{FORUM}]. "
-                  f"Generally reliable [{RELIABILITY}].")],
-            "end_turn",
-        ),
-    ])
+    client, sent = offline_client(
+        [
+            api_message(
+                "m1", [tool_use("s", "search_web", query="2018 civic problems")], "tool_use"
+            ),
+            api_message(
+                "m2",
+                [tool_use("a", "fetch_page", url=AC), tool_use("b", "fetch_page", url=FORUM)],
+                "tool_use",
+            ),
+            api_message(
+                "m3",
+                [
+                    text(
+                        f"A/C condensers fail [{AC}]. Watch oil dilution [{FORUM}]. "
+                        f"Generally reliable [{RELIABILITY}]."
+                    )
+                ],
+                "end_turn",
+            ),
+        ]
+    )
 
     result = research(client, "2018 Civic problems?")
 
@@ -102,12 +110,14 @@ def test_full_run_offline_flags_a_citation_it_never_read():
 
 
 def test_tool_errors_reach_the_model_instead_of_crashing():
-    client, sent = offline_client([
-        api_message(
-            "m1", [tool_use("x", "fetch_page", url="https://example.com/nope")], "tool_use"
-        ),
-        api_message("m2", [text("That page doesn't exist.")], "end_turn"),
-    ])
+    client, sent = offline_client(
+        [
+            api_message(
+                "m1", [tool_use("x", "fetch_page", url="https://example.com/nope")], "tool_use"
+            ),
+            api_message("m2", [text("That page doesn't exist.")], "end_turn"),
+        ]
+    )
     result = research(client, "q")
     error = sent[1]["messages"][-1]["content"][0]
     assert error["is_error"] is True

@@ -23,8 +23,11 @@ PDF = make_test_pdf(SAMPLE_REPORT)
 
 def cite_page(text, page=1, title="Inspection report"):
     return SimpleNamespace(
-        type="page_location", cited_text=text, document_title=title,
-        start_page_number=page, end_page_number=page + 1,
+        type="page_location",
+        cited_text=text,
+        document_title=title,
+        start_page_number=page,
+        end_page_number=page + 1,
     )
 
 

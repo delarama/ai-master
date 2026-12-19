@@ -27,9 +27,11 @@ def test_handbook_is_long_enough_to_cache_and_byte_stable():
 
 
 def test_breakpoint_is_on_the_handbook_block_and_question_comes_last():
-    client, sent = offline_client([
-        api_message("m1", [{"type": "text", "text": "7 days [1.1]"}], "end_turn"),
-    ])
+    client, sent = offline_client(
+        [
+            api_message("m1", [{"type": "text", "text": "7 days [1.1]"}], "end_turn"),
+        ]
+    )
     ask(client, build_handbook(), QUESTIONS[0])
 
     system = sent[0]["system"]

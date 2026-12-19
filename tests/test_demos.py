@@ -30,8 +30,13 @@ MESSAGE = SimpleNamespace(
     usage=USAGE,
 )
 LISTING = CarListing(
-    make="Honda", model="Civic", year=2018, price_usd=18000,
-    mileage_km=92000, features=["sunroof"], red_flags=["dent"],
+    make="Honda",
+    model="Civic",
+    year=2018,
+    price_usd=18000,
+    mileage_km=92000,
+    features=["sunroof"],
+    red_flags=["dent"],
 )
 
 # Canned structured outputs, keyed by the name of the Pydantic model a script asks for.
