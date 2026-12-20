@@ -119,3 +119,33 @@ def test_run_tool_loop_omits_tool_choice_unless_given():
 def test_calculate_rejects_booleans():
     with pytest.raises(ValueError):
         calculate("True + 1")
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "(((10**100)**100)**100)**100",  # 10**10 digits: used to hang the process
+        "((10**100)**100)**100",
+        "9**99*9**99*9**99*9**99",  # a chain of in-range factors
+        "-(10**100)**4",
+    ],
+)
+def test_huge_results_are_refused_before_they_are_computed(expression):
+    import time
+
+    start = time.perf_counter()
+    with pytest.raises(ValueError, match="too large"):
+        calculate(expression)
+    assert time.perf_counter() - start < 0.5
+
+
+def test_ordinary_powers_still_work():
+    assert calculate("2**10") == 1024
+    assert calculate("1.07**5") == pytest.approx(1.4025517307)
+    assert calculate("0.5**-10") == 1024
+
+
+@pytest.mark.parametrize("bad", [42, None, ["1+1"]])
+def test_non_string_expression_is_a_tool_error_not_a_crash(bad):
+    result = run_tool("calculator", {"expression": bad})
+    assert result["is_error"] and "must be a string" in result["content"]
