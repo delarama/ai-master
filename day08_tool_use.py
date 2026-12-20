@@ -99,6 +99,8 @@ def calculate(expression: str) -> float:
             return _OPERATORS[type(node.op)](walk(node.operand))
         raise ValueError(f"unsupported expression: {ast.dump(node)[:60]}")
 
+    if not isinstance(expression, str):
+        raise ValueError(f"expression must be a string, got {type(expression).__name__}")
     try:
         result = walk(ast.parse(expression, mode="eval").body)
     except (SyntaxError, ZeroDivisionError, OverflowError) as exc:

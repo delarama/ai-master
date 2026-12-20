@@ -144,3 +144,8 @@ def test_ordinary_powers_still_work():
     assert calculate("1.07**5") == pytest.approx(1.4025517307)
     assert calculate("0.5**-10") == 1024
 
+
+@pytest.mark.parametrize("bad", [42, None, ["1+1"]])
+def test_non_string_expression_is_a_tool_error_not_a_crash(bad):
+    result = run_tool("calculator", {"expression": bad})
+    assert result["is_error"] and "must be a string" in result["content"]
