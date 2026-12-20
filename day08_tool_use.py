@@ -64,6 +64,17 @@ _OPERATORS: dict[type[ast.AST], Callable[..., float]] = {
 }
 
 
+_MAX_DIGITS = 308  # about the float limit: nothing useful about a car price is bigger
+
+
+def _bounded(value: float) -> float:
+    """Reject results beyond float range, so a chain of multiplications can't
+    grow an int without limit either."""
+    if abs(value) > 10**_MAX_DIGITS:
+        raise ValueError("result is too large to represent")
+    return value
+
+
 def calculate(expression: str) -> float:
     """Safely evaluate an arithmetic expression; raises ValueError on anything else."""
 
@@ -75,9 +86,15 @@ def calculate(expression: str) -> float:
             return value
         if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
             left, right = walk(node.left), walk(node.right)
-            if isinstance(node.op, ast.Pow) and abs(right) > 100:
-                raise ValueError("exponent too large")
-            return _OPERATORS[type(node.op)](left, right)
+            if isinstance(node.op, ast.Pow):
+                if abs(right) > 100:
+                    raise ValueError("exponent too large")
+                # Each level can be small and the tower still enormous:
+                # (((10**100)**100)**100)**100 has 10**10 digits and hangs the process.
+                # Python's ints are unbounded, so check the size *before* computing.
+                if abs(left) > 1 and right > 0 and right * math.log10(abs(left)) > _MAX_DIGITS:
+                    raise ValueError("result is too large to represent")
+            return _bounded(_OPERATORS[type(node.op)](left, right))
         if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
             return _OPERATORS[type(node.op)](walk(node.operand))
         raise ValueError(f"unsupported expression: {ast.dump(node)[:60]}")
