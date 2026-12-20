@@ -40,6 +40,12 @@ def client_with(*outcomes):
         (status_error(anthropic.BadRequestError, 400), False),
         (status_error(anthropic.AuthenticationError, 401), False),
         (ValueError("not an API error"), False),
+        (status_error(anthropic.APIStatusError, 408), True),  # request timeout
+        (status_error(anthropic.ConflictError, 409), True),  # the SDK retries these too
+        # The API's own hint wins either way:
+        (status_error(anthropic.BadRequestError, 400, {"x-should-retry": "true"}), True),
+        (status_error(anthropic.InternalServerError, 500, {"x-should-retry": "false"}), False),
+        (status_error(anthropic.RateLimitError, 429, {"x-should-retry": "maybe"}), True),
     ],
 )
 def test_is_retryable(exc, expected):
@@ -55,6 +61,16 @@ def test_retry_after_seconds_reads_header_and_ignores_junk():
     for bad in ("inf", "nan", "-3"):  # inf would crash time.sleep(); the others mean nothing
         assert retry_after_seconds(limited(bad)) is None, bad
     assert retry_after_seconds(connection_error()) is None
+
+
+def test_retry_after_ms_is_preferred_and_validated():
+    def limited(headers):
+        return status_error(anthropic.RateLimitError, 429, headers)
+
+    assert retry_after_seconds(limited({"retry-after-ms": "1500", "retry-after": "2"})) == 1.5
+    assert retry_after_seconds(limited({"retry-after-ms": "junk", "retry-after": "2"})) == 2
+    assert retry_after_seconds(limited({"retry-after-ms": "-5"})) is None
+    assert retry_after_seconds(limited({"retry-after-ms": "inf"})) is None
 
 
 def test_backoff_doubles_caps_and_respects_retry_after():

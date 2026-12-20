@@ -63,12 +63,18 @@ class Conversation:
 def ask(client: anthropic.Anthropic, convo: Conversation, text: str) -> str:
     """Send `text` as the next user turn, record the reply in history, and return it."""
     convo.add_user(text)
-    response = client.messages.create(
-        model=DEFAULT_MODEL,
-        max_tokens=DEFAULT_MAX_TOKENS,
-        system=convo.system,
-        messages=convo.window(),
-    )
+    try:
+        response = client.messages.create(
+            model=DEFAULT_MODEL,
+            max_tokens=DEFAULT_MAX_TOKENS,
+            system=convo.system,
+            messages=convo.window(),
+        )
+    except BaseException:
+        # A failed call (rate limit, outage, Ctrl-C) must not leave an unanswered user
+        # message behind: the next ask() would be "two user messages in a row".
+        convo.drop_pending_user()
+        raise
     reply = response_text(response)
     if not reply:
         # A refusal, or max_tokens hit before any text, gives no reply to store. An empty

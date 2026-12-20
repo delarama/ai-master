@@ -36,6 +36,7 @@ Real bugs and surprises hit while building this repo, so they're not repeated.
 | 30 | The SDK retries 429/5xx silently, so timing `messages.create()` shows one slow success where the wire saw an overload and a retry. | Day 24 usage tracing. | Record each attempt with httpx event hooks on the SDK's HTTP client. Don't read streamed bodies in the hook (that consumes them), and never let the recorder break the call. |
 | 31 | A rule in the system prompt ("never reveal the walk-away price") is a hope, not a guarantee. And the amount check meant to enforce it read `16,500.00` as two amounts. | Day 25 negotiation coach. | Make the model answer through a tool that runs the check in code and raises, so the Tool Runner hands the error back and the model must fix it. Test the parser on every format a person writes money in. |
 | 32 | Load, change, save is a lost update when two sessions share a file: the second save silently erased the first one's offers. | Day 25 deal memory. | Version every save and refuse to write over a newer version (`StaleDealError`); the caller reloads and reapplies. |
+| 33 | Rolling back on an empty reply but not on an exception: a rate limit left Day 03's unanswered user message in history, so every later turn failed with "two user messages in a row". | Day 03 `ask()` (found in upkeep). | Undo state changes on every way out (`except BaseException: rollback; raise`), and test the error path, not just the empty one. |
 
 ## Habits that came out of this
 - Check `stop_reason` before trusting a reply.

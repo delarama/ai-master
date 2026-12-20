@@ -107,3 +107,23 @@ def test_ask_rolls_back_turn_when_reply_is_empty():
 
     assert ask(client, convo, "$16,000?") == "Sure, $17,000."
     assert [m["role"] for m in convo.messages] == ["user", "assistant"]
+
+
+def test_a_failed_call_leaves_the_conversation_usable():
+    import anthropic
+    import httpx2
+
+    client = fake_client()
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    client.messages.create.side_effect = anthropic.APIConnectionError(request=request)
+    convo = Conversation(system="s")
+    with pytest.raises(anthropic.APIConnectionError):
+        ask(client, convo, "Is it still available?")
+    assert convo.messages == []  # the unanswered message was rolled back
+
+    client.messages.create.side_effect = None
+    client.messages.create.return_value = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Yes.")], stop_reason="end_turn"
+    )
+    assert ask(client, convo, "Is it still available?") == "Yes."  # not "two user messages"
+    assert [m["role"] for m in convo.messages] == ["user", "assistant"]
