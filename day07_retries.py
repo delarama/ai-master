@@ -32,27 +32,40 @@ from common import (
 
 
 def is_retryable(exc: Exception) -> bool:
-    """True for failures that may succeed if the same request is sent again."""
+    """True for failures that may succeed if the same request is sent again.
+
+    Mirrors the SDK's own rules, since this loop replaces its retries: the API's
+    `x-should-retry` header wins when present; otherwise retry timeouts (408),
+    conflicts (409), rate limits (429) and server errors (5xx, incl. 529 overload).
+    """
     if isinstance(exc, anthropic.APIConnectionError):  # includes timeouts
         return True
-    if isinstance(exc, anthropic.RateLimitError):
-        return True
     if isinstance(exc, anthropic.APIStatusError):
-        return exc.status_code >= 500
+        hint = exc.response.headers.get("x-should-retry")
+        if hint in ("true", "false"):
+            return hint == "true"
+        return exc.status_code in (408, 409, 429) or exc.status_code >= 500
     return False
 
 
-def retry_after_seconds(exc: Exception) -> float | None:
-    """The server's requested wait from a `retry-after` header, if any."""
-    response = getattr(exc, "response", None)
-    value = response.headers.get("retry-after") if response is not None else None
+def _seconds(value: str | None, scale: float = 1.0) -> float | None:
     try:
-        seconds = float(value) if value is not None else None
+        seconds = float(value) * scale if value is not None else None
     except ValueError:
         return None  # HTTP-date form or junk: fall back to our own backoff
     if seconds is None or not math.isfinite(seconds) or seconds < 0:
         return None  # "inf" would crash time.sleep(); "nan"/negative mean nothing
     return seconds
+
+
+def retry_after_seconds(exc: Exception) -> float | None:
+    """The server's requested wait, if any: `retry-after-ms` (more precise) first,
+    then `retry-after` in seconds."""
+    response = getattr(exc, "response", None)
+    if response is None:
+        return None
+    ms = _seconds(response.headers.get("retry-after-ms"), scale=0.001)
+    return ms if ms is not None else _seconds(response.headers.get("retry-after"))
 
 
 def backoff_delay(
