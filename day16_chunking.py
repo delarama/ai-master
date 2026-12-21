@@ -32,7 +32,7 @@ from pathlib import Path
 
 import anthropic
 
-from common import DEFAULT_MODEL, final_answer, friendly_api_errors, make_client
+from common import DEFAULT_MODEL, fence, final_answer, friendly_api_errors, make_client
 from day15_keyword_retrieval import NOTES_DIR, BM25Index, Chunk, split_sections
 
 MAX_CHARS = 600  # size budget shared by every strategy, so the comparison is fair
@@ -236,9 +236,7 @@ def compare(
 
 
 CONTEXT_PROMPT = """Here is a chunk from the document above:
-<chunk>
 {chunk}
-</chunk>
 In one short sentence, say what this chunk is about and where it sits in the document,
 so it can be found by search on its own. Reply with only that sentence."""
 
@@ -252,7 +250,8 @@ def contextualize(client: anthropic.Anthropic, document: str, chunk: Chunk) -> s
     """
     response = client.messages.create(
         model=DEFAULT_MODEL,
-        max_tokens=200,
+        # Thinking counts against max_tokens too; 200 could leave no room for the reply.
+        max_tokens=1000,
         output_config={"effort": "low"},  # a one-liner needs no deep thinking
         messages=[
             {
@@ -260,10 +259,14 @@ def contextualize(client: anthropic.Anthropic, document: str, chunk: Chunk) -> s
                 "content": [
                     {
                         "type": "text",
-                        "text": f"<document>\n{document}\n</document>",
+                        # Notes quote tags like </chunk>; fence() keeps them from closing ours.
+                        "text": fence("document", document),
                         "cache_control": {"type": "ephemeral"},
                     },
-                    {"type": "text", "text": CONTEXT_PROMPT.format(chunk=chunk.text)},
+                    {
+                        "type": "text",
+                        "text": CONTEXT_PROMPT.format(chunk=fence("chunk", chunk.text)),
+                    },
                 ],
             }
         ],
