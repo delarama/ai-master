@@ -47,14 +47,20 @@ STOP_WORDS = frozenset(
 
 
 def normalize(word: str) -> str:
-    """Fold simple word forms together so "crashed"/"crash" and "04"/"4" match."""
+    """Fold simple word forms together so "crashed"/"crash" and "04"/"4" match.
+
+    A final silent "e" is dropped too, so "cache", "cached" and "caching" all
+    become "cach" (stripping "-ed"/"-ing" takes the "e" with it).
+    """
     if word.isdigit():
         return word.lstrip("0") or "0"
     for suffix, min_len in (("ing", 7), ("ed", 6)):
         if len(word) >= min_len and word.endswith(suffix):
             return word[: -len(suffix)]
     if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
-        return word[:-1]  # "tools" -> "tool", but keep "class", "access"
+        word = word[:-1]  # "tools" -> "tool", but keep "class", "access"
+    if len(word) >= 5 and word.endswith("e") and not word.endswith("ee"):
+        word = word[:-1]  # "cache" -> "cach", "images" -> "imag"; keep "three"
     return word
 
 
@@ -186,16 +192,21 @@ If the notes don't contain the answer, say so plainly instead of guessing."""
 
 def answer(client: anthropic.Anthropic, index: BM25Index, question: str) -> tuple[str, list[str]]:
     """Retrieve, then answer from the retrieved notes. Returns (answer, sources used)."""
+    # Only what fits the context budget reaches Claude, so only that counts as a source.
     hits = index.search(question)
     if not hits:
         return "No notes matched that question.", []
+    sent = fit_budget(hits)
+    if not sent:
+        return "The matching notes are each too long to send; raise the context budget.", []
+    context = "\n\n".join(fence_source(chunk) for _, chunk in sent)
     response = client.messages.create(
         model=DEFAULT_MODEL,
         max_tokens=DEFAULT_MAX_TOKENS,
         system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": f"{build_context(hits)}\n\nQuestion: {question}"}],
+        messages=[{"role": "user", "content": f"{context}\n\nQuestion: {question}"}],
     )
-    return final_answer(response), [chunk.source for _, chunk in hits]
+    return final_answer(response), [chunk.source for _, chunk in sent]
 
 
 if __name__ == "__main__":

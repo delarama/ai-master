@@ -34,6 +34,11 @@ TOY = [
         ("04", "4"),
         ("0", "0"),
         ("red", "red"),
+        ("cache", "cach"),
+        ("cached", "cach"),
+        ("images", "imag"),
+        ("three", "three"),
+        ("use", "use"),
     ],
 )
 def test_normalize(word, expected):
@@ -120,6 +125,34 @@ def test_answer_sends_retrieved_context_and_returns_sources():
     sent = client.messages.create.call_args.kwargs
     assert '<source id="a">' in sent["messages"][0]["content"]
     assert "say so plainly" in sent["system"]
+
+
+def test_cache_cached_and_caching_match_each_other():
+    index = BM25Index([Chunk("a", "The cache lasts 5 minutes."), Chunk("b", "Retries back off.")])
+    assert index.search("how long is a cached prompt kept", k=1)[0][1].source == "a"
+
+
+def test_answer_reports_only_the_sources_it_actually_sent(monkeypatch):
+    big = Chunk("big", "prompt caching " + "x" * 7000)
+    small = Chunk("small", "prompt caching needs a stable prefix")
+    client = fake_client()
+    client.messages.create.return_value = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="Stable prefix [small].")],
+        stop_reason="end_turn",
+    )
+    _, sources = answer(client, BM25Index([big, small, *TOY[1:3]]), "prompt caching")
+
+    assert sources == ["small"]  # "big" was retrieved but didn't fit the budget
+    assert 'id="big"' not in client.messages.create.call_args.kwargs["messages"][0]["content"]
+
+
+def test_answer_says_so_when_every_match_is_too_long_to_send():
+    client = fake_client()
+    huge = Chunk("huge", "prompt caching " + "x" * 7000)
+    text, sources = answer(client, BM25Index([huge, *TOY[1:3]]), "prompt caching")
+
+    assert "too long" in text and sources == []
+    client.messages.create.assert_not_called()
 
 
 def test_answer_skips_the_api_when_nothing_matches():
