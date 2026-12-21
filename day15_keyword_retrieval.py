@@ -47,14 +47,20 @@ STOP_WORDS = frozenset(
 
 
 def normalize(word: str) -> str:
-    """Fold simple word forms together so "crashed"/"crash" and "04"/"4" match."""
+    """Fold simple word forms together so "crashed"/"crash" and "04"/"4" match.
+
+    A final silent "e" is dropped too, so "cache", "cached" and "caching" all
+    become "cach" (stripping "-ed"/"-ing" takes the "e" with it).
+    """
     if word.isdigit():
         return word.lstrip("0") or "0"
     for suffix, min_len in (("ing", 7), ("ed", 6)):
         if len(word) >= min_len and word.endswith(suffix):
             return word[: -len(suffix)]
     if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
-        return word[:-1]  # "tools" -> "tool", but keep "class", "access"
+        word = word[:-1]  # "tools" -> "tool", but keep "class", "access"
+    if len(word) >= 5 and word.endswith("e") and not word.endswith("ee"):
+        word = word[:-1]  # "cache" -> "cach", "images" -> "imag"; keep "three"
     return word
 
 
