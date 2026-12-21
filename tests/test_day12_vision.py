@@ -8,6 +8,7 @@ from sdk_fake import fake_client
 
 from day12_vision import (
     MAX_IMAGE_BYTES,
+    MAX_RAW_IMAGE_BYTES,
     DashboardReading,
     describe_image,
     detect_media_type,
@@ -48,8 +49,16 @@ def test_image_block_shape_and_round_trip():
 
 def test_oversized_images_are_rejected_before_sending():
     too_big = PNG + b"\x00" * MAX_IMAGE_BYTES
-    with pytest.raises(ValueError, match="resize it under 5 MB"):
+    with pytest.raises(ValueError, match="resize it under 3.75 MB"):
         image_block(too_big)
+
+
+def test_image_limit_is_checked_on_the_base64_size():
+    # 4.5 MB raw is under 5 MB, but its base64 payload (6 MB) is not.
+    with pytest.raises(ValueError, match="once base64-encoded"):
+        image_block(PNG + b"\x00" * (MAX_IMAGE_BYTES * 9 // 10))
+    at_limit = PNG + b"\x00" * (MAX_RAW_IMAGE_BYTES - len(PNG))
+    assert len(image_block(at_limit)["source"]["data"]) <= MAX_IMAGE_BYTES
 
 
 def test_make_test_png_is_a_valid_png():

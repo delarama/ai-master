@@ -39,6 +39,9 @@ from common import (
 MediaType = Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # per-image API limit for base64 images
+# Checked against the encoded size (4 bytes per 3), so raw files must be ~3.75 MB or less;
+# that is the conservative reading and never lets an over-limit image through.
+MAX_RAW_IMAGE_BYTES = MAX_IMAGE_BYTES // 4 * 3
 MAX_IMAGE_SIDE = 8000  # pixels; larger images are rejected by the API
 
 # Leading bytes ("magic numbers") identify the format regardless of file name.
@@ -115,10 +118,11 @@ def _webp_size(data: bytes) -> tuple[int, int] | None:
 
 def image_block(data: bytes) -> anthropic.types.ImageBlockParam:
     """Validate image bytes and wrap them as a base64 image content block."""
-    if len(data) > MAX_IMAGE_BYTES:
+    if 4 * ((len(data) + 2) // 3) > MAX_IMAGE_BYTES:
         raise ValueError(
-            f"image is {len(data) / 1_048_576:.1f} MB; resize it under "
-            f"{MAX_IMAGE_BYTES // 1_048_576} MB (about 1568 px on the long edge is plenty)"
+            f"image is {len(data) / 1_048_576:.2f} MB ({MAX_IMAGE_BYTES // 1_048_576} MB "
+            f"once base64-encoded is the limit); resize it under "
+            f"{MAX_RAW_IMAGE_BYTES / 1_048_576:.2f} MB (about 1568 px on the long edge is plenty)"
         )
     media_type = detect_media_type(data)
     size = image_size(data)

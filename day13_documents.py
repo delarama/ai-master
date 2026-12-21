@@ -27,6 +27,9 @@ import anthropic
 from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, friendly_api_errors, make_client
 
 MAX_PDF_BYTES = 32 * 1024 * 1024  # request size limit; PDFs are also capped at 600 pages
+# The PDF travels base64-encoded (4 bytes per 3), so the raw file must be ~24 MB or less
+# to fit -- and the prompt and other blocks share the same request budget.
+MAX_RAW_PDF_BYTES = MAX_PDF_BYTES // 4 * 3
 
 QUESTION = "Is this car safe to buy as-is? List anything that needs fixing, with costs."
 
@@ -70,12 +73,21 @@ def make_test_pdf(lines: list[str]) -> bytes:
     return bytes(out)
 
 
+def base64_len(n: int) -> int:
+    """Length of n bytes once base64-encoded (padded)."""
+    return 4 * ((n + 2) // 3)
+
+
 def pdf_block(data: bytes, title: str) -> anthropic.types.DocumentBlockParam:
     """Validate a PDF and wrap it as a citable document block."""
     if not data.startswith(b"%PDF-"):
         raise ValueError("not a PDF (missing %PDF- header)")
-    if len(data) > MAX_PDF_BYTES:
-        raise ValueError(f"PDF is {len(data) / 1_048_576:.1f} MB; the limit is 32 MB")
+    if base64_len(len(data)) > MAX_PDF_BYTES:
+        raise ValueError(
+            f"PDF is {len(data) / 1_048_576:.1f} MB; base64 makes it "
+            f"{base64_len(len(data)) / 1_048_576:.1f} MB and the request limit is 32 MB "
+            f"(keep the file under {MAX_RAW_PDF_BYTES // 1_048_576} MB)"
+        )
     return {
         "type": "document",
         "source": {

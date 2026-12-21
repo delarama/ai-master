@@ -8,9 +8,11 @@ from sdk_fake import fake_client
 
 from day13_documents import (
     MAX_PDF_BYTES,
+    MAX_RAW_PDF_BYTES,
     SAMPLE_REPORT,
     Source,
     ask_documents,
+    base64_len,
     describe_location,
     make_test_pdf,
     pdf_block,
@@ -57,6 +59,19 @@ def test_pdf_block_rejects_non_pdfs_and_oversized_files():
         pdf_block(b"\x89PNG not a pdf", "x")
     with pytest.raises(ValueError, match="limit is 32 MB"):
         pdf_block(PDF + b"0" * MAX_PDF_BYTES, "x")
+
+
+def test_pdf_limit_is_checked_on_the_base64_size():
+    # A 28 MB file is under 32 MB raw but ~37 MB once encoded -- the API would 413 it.
+    with pytest.raises(ValueError, match="keep the file under 24 MB"):
+        pdf_block(PDF + b"0" * (28 * 1_048_576), "x")
+    at_limit = PDF + b"0" * (MAX_RAW_PDF_BYTES - len(PDF))
+    assert len(pdf_block(at_limit, "x")["source"]["data"]) <= MAX_PDF_BYTES
+
+
+@pytest.mark.parametrize("n", [0, 1, 2, 3, 4, 5, 6, 100])
+def test_base64_len_matches_the_encoder(n):
+    assert base64_len(n) == len(base64.standard_b64encode(b"x" * n))
 
 
 def test_text_document_block_uses_plain_text_source():
