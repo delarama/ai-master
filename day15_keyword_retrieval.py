@@ -186,16 +186,21 @@ If the notes don't contain the answer, say so plainly instead of guessing."""
 
 def answer(client: anthropic.Anthropic, index: BM25Index, question: str) -> tuple[str, list[str]]:
     """Retrieve, then answer from the retrieved notes. Returns (answer, sources used)."""
+    # Only what fits the context budget reaches Claude, so only that counts as a source.
     hits = index.search(question)
     if not hits:
         return "No notes matched that question.", []
+    sent = fit_budget(hits)
+    if not sent:
+        return "The matching notes are each too long to send; raise the context budget.", []
+    context = "\n\n".join(fence_source(chunk) for _, chunk in sent)
     response = client.messages.create(
         model=DEFAULT_MODEL,
         max_tokens=DEFAULT_MAX_TOKENS,
         system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": f"{build_context(hits)}\n\nQuestion: {question}"}],
+        messages=[{"role": "user", "content": f"{context}\n\nQuestion: {question}"}],
     )
-    return final_answer(response), [chunk.source for _, chunk in hits]
+    return final_answer(response), [chunk.source for _, chunk in sent]
 
 
 if __name__ == "__main__":
