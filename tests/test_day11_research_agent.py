@@ -75,6 +75,16 @@ def test_search_results_are_fenced_and_cannot_close_the_fence(monkeypatch):
     )  # the page's fake closing tag was escaped
 
 
+def test_refetching_a_page_costs_no_budget_and_is_recorded_once():
+    state = ResearchState(max_fetches=1)
+    tools = tools_by_name(state)
+    first = tools["fetch_page"].call({"url": AC})
+    assert tools["fetch_page"].call({"url": AC}) == first
+    assert state.fetched == [AC]
+    with pytest.raises(ValueError, match="fetch budget"):
+        tools["fetch_page"].call({"url": RELIABILITY})  # a *new* page still counts
+
+
 def test_unknown_page_is_a_404():
     with pytest.raises(ValueError, match="404"):
         tools_by_name(ResearchState())["fetch_page"].call({"url": "https://example.com/nope"})

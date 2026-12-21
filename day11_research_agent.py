@@ -133,9 +133,11 @@ def make_tools(state: ResearchState) -> list[BetaFunctionTool[Any]]:
         Args:
             url: The exact URL from a search result.
         """
+        page = PAGES.get(url)
+        if page is not None and url in state.fetched:  # re-reading is free and not a new source
+            return fence_untrusted(url, page["text"])
         if len(state.fetched) >= state.max_fetches:
             raise ValueError("fetch budget used up; answer with what you have")
-        page = PAGES.get(url)
         if page is None:
             raise ValueError(f"could not fetch {url} (404)")
         state.fetched.append(url)
