@@ -99,8 +99,20 @@ class ParsedLike[T](Protocol):
     def stop_reason(self) -> Any: ...
 
 
+class IncompleteOutputError(ValueError):
+    """The model stopped before producing usable structured output (refusal, max_tokens).
+
+    A ValueError subclass, so existing `except ValueError` still works, but
+    callers such as a CLI can tell "the reply was cut off" from a bug.
+    """
+
+    def __init__(self, message: str, stop_reason: object = None) -> None:
+        super().__init__(message)
+        self.stop_reason = stop_reason
+
+
 def parsed_or_raise[T](response: ParsedLike[T], what: str = "structured output") -> T:
-    """The parsed object, or a ValueError saying why there isn't one.
+    """The parsed object, or an IncompleteOutputError saying why there isn't one.
 
     `parsed_output` is None when the model refused or ran out of tokens before
     finishing the JSON; the stop reason is the clue, so it goes in the message.
@@ -109,7 +121,7 @@ def parsed_or_raise[T](response: ParsedLike[T], what: str = "structured output")
         message = f"No {what} returned (stop_reason={response.stop_reason})"
         if warning := stop_warning(response.stop_reason):
             message = f"{message}. {warning}"
-        raise ValueError(message)
+        raise IncompleteOutputError(message, response.stop_reason)
     return response.parsed_output
 
 

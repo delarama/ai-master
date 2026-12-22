@@ -219,3 +219,13 @@ def test_a_new_case_marks_the_runs_as_not_comparable():
     c = change(entry(1, a=3), entry(2, a=3, b=3))
     assert c.new == ["b"] and c.missing == [] and not c.same_cases
     assert change(entry(1, a=3), entry(2, a=1)).same_cases
+
+
+def test_a_model_change_marks_the_runs_as_not_comparable():
+    from dataclasses import replace
+
+    before = entry(1, a=1)
+    after = replace(entry(2, a=3), model="claude-opus-5-5")
+    assert not change(before, after).same_model and change(before, entry(2, a=3)).same_model
+    row = render([before, after]).splitlines()[3]
+    assert f"model changed from {before.model}: not comparable" in row

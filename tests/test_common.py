@@ -150,3 +150,12 @@ def test_positive_int_rejects_non_counts(text):
 
     with pytest.raises(argparse.ArgumentTypeError):
         common.positive_int(text)
+
+
+def test_parsed_or_raise_error_is_a_value_error_that_carries_the_stop_reason():
+    from types import SimpleNamespace
+
+    reply = SimpleNamespace(parsed_output=None, stop_reason="refusal")
+    with pytest.raises(common.IncompleteOutputError) as info:
+        common.parsed_or_raise(reply)
+    assert isinstance(info.value, ValueError) and info.value.stop_reason == "refusal"

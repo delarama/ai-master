@@ -145,6 +145,7 @@ class Change:
     regressions: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)  # cases the new run didn't include
     new: list[str] = field(default_factory=list)  # cases only the new run included
+    same_model: bool = True  # a model change moves results without the prompt changing
 
     @property
     def same_cases(self) -> bool:
@@ -165,6 +166,7 @@ def change(previous: Entry, current: Entry) -> Change:
         regressions=diff.regressions,
         missing=diff.missing,
         new=diff.new,
+        same_model=previous.model == current.model,
     )
 
 
@@ -188,6 +190,8 @@ def render(entries: Sequence[Entry]) -> str:
             if not c.same_cases:
                 # Dropping a failing case raises the rate without any prompt getting better.
                 delta += " (different cases: not comparable)"
+            if not c.same_model:
+                delta += f" (model changed from {entries[i - 1].model}: not comparable)"
             problems = c.regressions + [f"{name} (missing)" for name in c.missing]
             regressions = ", ".join(problems) or "none"
         hypothesis = entry.hypothesis.replace("|", "\\|")
