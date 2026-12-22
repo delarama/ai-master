@@ -108,6 +108,25 @@ def test_load_cases_rejects_bad_data(tmp_path, rows):
         load_cases(write_jsonl(tmp_path / "bad.jsonl", rows))
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"name": "a", "ad": "x", "checks": [',  # broken JSON
+        '{"name": "a", "checks": [{"kind": "contains", "value": "x"}]}',  # no ad
+        '{"name": "a", "ad": "x", "checks": [{"kind": "contains"}]}',  # check without a value
+        '{"name": "a", "ad": "x", "checks": 5}',  # checks not a list
+        '{"name": 7, "ad": "x", "checks": [{"kind": "contains", "value": "x"}]}',
+        "[1, 2]",  # not an object
+    ],
+)
+def test_load_cases_names_the_line_of_a_malformed_case(tmp_path, line):
+    good = json.dumps({"name": "ok", "ad": "x", "checks": [{"kind": "contains", "value": "x"}]})
+    path = tmp_path / "bad.jsonl"
+    path.write_text(f"{good}\n{line}\n")
+    with pytest.raises(ValueError, match=r"bad\.jsonl:2: malformed case"):
+        load_cases(path)
+
+
 # --- running ------------------------------------------------------------------------
 
 
@@ -198,6 +217,22 @@ def test_main_saves_a_baseline_then_strict_mode_fails_on_a_regression(
     assert run_main(monkeypatch, tmp_path, broken, ["--samples", "1", "--strict"]) == 1
     assert "REGRESSIONS" in capsys.readouterr().out
     assert run_main(monkeypatch, tmp_path, ideal, ["--samples", "1", "--strict"]) == 0
+
+
+def test_strict_mode_fails_without_a_baseline_before_any_api_call(monkeypatch, tmp_path, capsys):
+    def no_client():
+        raise AssertionError("must not call the API")
+
+    monkeypatch.setattr(d19, "make_client", no_client)
+    assert d19.main(["--strict"], baseline_path=tmp_path / "none.json") == 1
+    assert "needs a baseline" in capsys.readouterr().out
+
+
+def test_strict_mode_may_create_the_first_baseline(monkeypatch, tmp_path):
+    ideal = [IDEAL[c.name] for c in load_cases()]
+    argv = ["--samples", "1", "--strict", "--update-baseline"]
+    assert run_main(monkeypatch, tmp_path, ideal, argv) == 0
+    assert (tmp_path / "baseline.json").exists()
 
 
 def test_an_ad_cannot_close_its_fence():
