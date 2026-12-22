@@ -200,6 +200,22 @@ def test_main_saves_a_baseline_then_strict_mode_fails_on_a_regression(
     assert run_main(monkeypatch, tmp_path, ideal, ["--samples", "1", "--strict"]) == 0
 
 
+def test_strict_mode_fails_without_a_baseline_before_any_api_call(monkeypatch, tmp_path, capsys):
+    def no_client():
+        raise AssertionError("must not call the API")
+
+    monkeypatch.setattr(d19, "make_client", no_client)
+    assert d19.main(["--strict"], baseline_path=tmp_path / "none.json") == 1
+    assert "needs a baseline" in capsys.readouterr().out
+
+
+def test_strict_mode_may_create_the_first_baseline(monkeypatch, tmp_path):
+    ideal = [IDEAL[c.name] for c in load_cases()]
+    argv = ["--samples", "1", "--strict", "--update-baseline"]
+    assert run_main(monkeypatch, tmp_path, ideal, argv) == 0
+    assert (tmp_path / "baseline.json").exists()
+
+
 def test_an_ad_cannot_close_its_fence():
     client = client_saying("ok")
     sneaky = Case(

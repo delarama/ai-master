@@ -249,6 +249,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None, baseline_path: Path = BASELINE) -> int:
     args = parse_args(argv)
     cases = load_cases()
+    if args.strict and not args.update_baseline and load_baseline(baseline_path) is None:
+        # A CI gate with nothing to compare against would pass every prompt, broken or not.
+        print(f"--strict needs a baseline, and {baseline_path} doesn't exist yet.")
+        print("Create it once with --update-baseline from a prompt you trust.")
+        return 1
     with friendly_api_errors():
         results = run_suite(make_client(), PROMPTS[args.prompt], cases, args.samples)
     baseline = load_baseline(baseline_path)
