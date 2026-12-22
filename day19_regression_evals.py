@@ -89,8 +89,14 @@ def load_cases(path: Path = DATASET) -> list[Case]:
     for lineno, line in enumerate(path.read_text().splitlines(), start=1):
         if not line.strip():
             continue
-        row = json.loads(line)
-        checks = tuple(Check(c["kind"], c["value"]) for c in row["checks"])
+        try:
+            row = json.loads(line)
+            checks = tuple(Check(c["kind"], c["value"]) for c in row["checks"])
+            if not isinstance(row["name"], str) or not isinstance(row["ad"], str):
+                raise TypeError("name and ad must be strings")
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            # Say where: a bare KeyError('ad') in a 50-line file is a hunt.
+            raise ValueError(f"{path.name}:{lineno}: malformed case ({exc!r})") from exc
         bad = [c.kind for c in checks if c.kind not in CHECK_KINDS]
         if bad or not checks:
             raise ValueError(f"{path.name}:{lineno}: unknown or missing checks {bad}")

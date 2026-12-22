@@ -108,6 +108,25 @@ def test_load_cases_rejects_bad_data(tmp_path, rows):
         load_cases(write_jsonl(tmp_path / "bad.jsonl", rows))
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"name": "a", "ad": "x", "checks": [',  # broken JSON
+        '{"name": "a", "checks": [{"kind": "contains", "value": "x"}]}',  # no ad
+        '{"name": "a", "ad": "x", "checks": [{"kind": "contains"}]}',  # check without a value
+        '{"name": "a", "ad": "x", "checks": 5}',  # checks not a list
+        '{"name": 7, "ad": "x", "checks": [{"kind": "contains", "value": "x"}]}',
+        "[1, 2]",  # not an object
+    ],
+)
+def test_load_cases_names_the_line_of_a_malformed_case(tmp_path, line):
+    good = json.dumps({"name": "ok", "ad": "x", "checks": [{"kind": "contains", "value": "x"}]})
+    path = tmp_path / "bad.jsonl"
+    path.write_text(f"{good}\n{line}\n")
+    with pytest.raises(ValueError, match=r"bad\.jsonl:2: malformed case"):
+        load_cases(path)
+
+
 # --- running ------------------------------------------------------------------------
 
 
