@@ -234,6 +234,9 @@ def main(
         parser.print_usage(err)
         print(f"{parser.prog}: error: {exc}", file=err)
         return EXIT_USAGE
+    except common.IncompleteOutputError as exc:  # listing/notes: refused or cut off
+        print(f"error: {exc}", file=err)
+        return EXIT_INCOMPLETE
     except SystemExit as exc:  # friendly_api_errors and make_client exit with a message
         if isinstance(exc.code, str):
             print(exc.code, file=err)

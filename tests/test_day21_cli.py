@@ -239,6 +239,17 @@ def test_listing_reads_stdin_and_rejects_a_missing_file():
     assert code == EXIT_USAGE and "no such file" in err
 
 
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal"])
+def test_listing_cut_off_or_refused_exits_3_with_a_message(stop_reason):
+    client = fake_client()
+    client.messages.parse.return_value = SimpleNamespace(
+        parsed_output=None, stop_reason=stop_reason
+    )
+    code, out, err = run(["listing"], client, stdin="2018 civic")
+    assert code == EXIT_INCOMPLETE and out == ""
+    assert f"stop_reason={stop_reason}" in err
+
+
 def test_notes_answers_with_verified_sources():
     answer = RagAnswer(answerable=True, answer="Rank fusion.", sources=[])
     client = parse_client(QueryExpansion(queries=["reciprocal rank fusion"]), answer)
