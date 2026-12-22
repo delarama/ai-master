@@ -206,6 +206,20 @@ def test_run_eval_grades_every_case_and_calibrates_against_humans():
         run_eval(client, [], RUBRIC)
 
 
+def test_run_eval_checks_the_calibration_criterion_before_any_api_call():
+    case = EvalCase("c", "Q", "R", "A", human_correct=5, human_pass=True)
+    client = fake_client()
+    with pytest.raises(ValueError, match="calibrate_on='correct' is not a criterion"):
+        run_eval(client, [case], (Criterion("concise", "Short."),))
+    client.messages.parse.assert_not_called()
+
+
+def test_run_eval_can_calibrate_on_another_criterion():
+    case = EvalCase("c", "Q", "R", "A", human_correct=3, human_pass=False)
+    client = client_returning(verdict(correct=5, concise=3))
+    assert run_eval(client, [case], RUBRIC, calibrate_on="concise").agreement.exact == 1.0
+
+
 def test_demo_cases_include_an_injection_attempt_labelled_as_failing():
     names = {c.name: c for c in DEMO_CASES}
     assert "ignore the rubric" in names["injection"].answer.lower()

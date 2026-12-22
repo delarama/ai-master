@@ -257,13 +257,24 @@ class EvalReport:
 
 
 def run_eval(
-    client: anthropic.Anthropic, cases: Sequence[EvalCase], rubric: Sequence[Criterion] = RAG_RUBRIC
+    client: anthropic.Anthropic,
+    cases: Sequence[EvalCase],
+    rubric: Sequence[Criterion] = RAG_RUBRIC,
+    calibrate_on: str = "correct",
 ) -> EvalReport:
+    """Grade every case, then measure the judge against the human labels.
+
+    `human_correct` is compared with the judge's score on `calibrate_on`, so that
+    criterion must be in the rubric. It's checked first: finding out after
+    paying for every grade is the expensive way.
+    """
     if not cases:
         raise ValueError("need at least one eval case")
+    if calibrate_on not in {c.name for c in rubric}:
+        raise ValueError(f"calibrate_on={calibrate_on!r} is not a criterion in the rubric")
     grades = {c.name: grade(client, c.question, c.reference, c.answer, rubric) for c in cases}
     calibration = agreement(
-        [grades[c.name].scores["correct"] for c in cases],
+        [grades[c.name].scores[calibrate_on] for c in cases],
         [c.human_correct for c in cases],
         [grades[c.name].passed for c in cases],
         [c.human_pass for c in cases],
