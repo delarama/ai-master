@@ -227,6 +227,16 @@ def test_demo_cases_include_an_injection_attempt_labelled_as_failing():
     assert {c.name for c in RAG_RUBRIC} >= {"correct", "grounded"}
 
 
+def test_to_grade_matches_criterion_names_ignoring_case_and_spaces():
+    g = to_grade(verdict(**{"Correct ": 5, "CONCISE": 4}), RUBRIC)
+    assert g.scores == {"correct": 5, "concise": 4}  # the rubric's own spelling
+
+
+def test_to_grade_still_rejects_the_same_criterion_twice_in_different_case():
+    with pytest.raises(ValueError, match="twice"):
+        to_grade(verdict(correct=5, Correct=4, concise=4), RUBRIC)
+
+
 def test_to_grade_rejects_a_criterion_scored_twice():
     twice = Verdict(
         reasoning="",

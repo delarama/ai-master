@@ -105,7 +105,11 @@ def to_grade(
     Structured output guarantees the shape, not the content: a judge can skip a
     criterion, invent one, or score 7. Those are errors, not grades.
     """
-    scores = {s.criterion: s.score for s in verdict.scores}
+    # "Correct" or " correct" is the same criterion, not a wrong grade: match names
+    # ignoring case and surrounding spaces, then use the rubric's own spelling.
+    canonical = {c.name.strip().lower(): c.name for c in rubric}
+    names = [canonical.get(s.criterion.strip().lower(), s.criterion) for s in verdict.scores]
+    scores = {name: s.score for name, s in zip(names, verdict.scores, strict=True)}
     if len(scores) != len(verdict.scores):  # a dict would silently keep only the last one
         raise ValueError(f"judge scored a criterion twice: {[s.criterion for s in verdict.scores]}")
     expected = {c.name for c in rubric}
