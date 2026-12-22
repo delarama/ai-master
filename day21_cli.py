@@ -174,7 +174,12 @@ def cmd_listing(
         path = Path(args.file)
         if not path.is_file():
             raise UsageError(f"no such file: {args.file}")
-        text = path.read_text()
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:  # unreadable, or not a text file
+            raise UsageError(f"can't read {args.file} as UTF-8 text: {exc}") from exc
+        if not text.strip():  # same rule as stdin: don't pay to extract nothing
+            raise UsageError(f"{args.file} is empty")
     listing = extract_listing(client_factory(), text)
     print(listing.model_dump_json(indent=2), file=out)
     for problem in check_listing(listing):
