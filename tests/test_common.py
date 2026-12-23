@@ -28,6 +28,7 @@ def _api_error(cls):
         (_api_error(anthropic.AuthenticationError), "Authentication failed"),
         (_api_error(anthropic.RateLimitError), "Rate limited"),
         (_api_error(anthropic.APIConnectionError), "Could not reach"),
+        (_api_error(anthropic.APITimeoutError), "timed out"),
     ],
 )
 def test_friendly_api_errors_maps_known_failures(error, message):
@@ -57,7 +58,9 @@ def test_response_text_joins_text_blocks_and_skips_others():
 @pytest.mark.parametrize(
     ("cls", "status", "message"),
     [
-        (anthropic.NotFoundError, 404, "check the model name"),
+        (anthropic.NotFoundError, 404, "check the model name \\(boom\\)"),
+        (anthropic.PermissionDeniedError, 403, "Permission denied.*boom"),
+        (anthropic.RequestTooLargeError, 413, r"error \(413\): boom"),
         (anthropic.BadRequestError, 400, "rejected the request: boom"),
         (anthropic.InternalServerError, 529, "overloaded"),
     ],
