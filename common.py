@@ -1,7 +1,6 @@
 """Shared setup used by the daily scripts."""
 
 import argparse
-import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -25,14 +24,23 @@ BUYER_OPENING = "Hi, is the Civic still available? Would you take $15,000?"
 
 
 def make_client() -> anthropic.Anthropic:
-    """Load ANTHROPIC_API_KEY from .env and return a client.
+    """Load .env and return a client, or exit with a clear message if it has no credentials.
 
-    Raises a clear error instead of a cryptic auth failure when the key is missing.
+    The SDK accepts ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a profile saved by
+    `ant auth login`, so ask the client what it resolved rather than checking one
+    variable. Without any, the SDK fails only at the first request, with a TypeError.
     """
     load_dotenv()
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("ANTHROPIC_API_KEY is not set. Add it to a .env file in the repo root.")
-    return anthropic.Anthropic()
+    try:
+        client = anthropic.Anthropic()
+    except anthropic.CredentialsError as exc:  # e.g. ANTHROPIC_PROFILE names a missing profile
+        raise SystemExit(f"Anthropic credentials are misconfigured: {exc}") from exc
+    if not (client.api_key or client.auth_token or client.credentials):
+        raise SystemExit(
+            "No Anthropic credentials: ANTHROPIC_API_KEY is not set and no `ant auth login` "
+            "profile was found. Run `ant auth login`, or add the key to a .env file."
+        )
+    return client
 
 
 @contextmanager

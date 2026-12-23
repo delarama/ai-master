@@ -17,6 +17,28 @@ def test_make_client_explains_missing_key(monkeypatch):
         common.make_client()
 
 
+def test_make_client_accepts_an_auth_token_instead_of_a_key(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(common, "load_dotenv", lambda: None)
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "oauth-token")
+    assert common.make_client().auth_token == "oauth-token"
+
+
+def test_make_client_missing_message_suggests_ant_auth_login(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(common, "load_dotenv", lambda: None)
+    with pytest.raises(SystemExit, match="ant auth login"):
+        common.make_client()
+
+
+def test_make_client_reports_a_misconfigured_profile_instead_of_a_traceback(monkeypatch, tmp_path):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(common, "load_dotenv", lambda: None)
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "empty"))  # named, but no profile
+    with pytest.raises(SystemExit, match="credentials are misconfigured"):
+        common.make_client()
+
+
 def _api_error(cls):
     # Bypass the SDK constructors (they need transport objects); only the type matters here.
     return cls.__new__(cls)
