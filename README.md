@@ -16,11 +16,12 @@ See [ROADMAP.md](ROADMAP.md) for the full plan.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # then paste your key into .env
+ant auth login         # sign in with the Anthropic CLI (a Console account), or:
+cp .env.example .env   # paste an API key into .env instead
 ```
 
 ## Try it
-With a key in `.env`:
+Once signed in (or with a key in `.env`):
 ```bash
 python day25_negotiation_coach.py                 # the capstone: a coach with tools, memory and guardrails
 python day21_cli.py ask 'Is $17,500 fair for a 2018 Civic with 92,000 km?'
