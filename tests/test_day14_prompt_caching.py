@@ -76,6 +76,7 @@ def test_cache_reads_are_cheaper_than_input_for_every_model():
         ([usage(20, written=2000), usage(20, read=2000)], None),  # working
         ([usage(2000), usage(2000)], "Nothing was cached"),  # under the minimum
         ([usage(20, written=2000), usage(20, written=2000)], "never read"),  # silent invalidator
+        ([usage(20, read=2000), usage(20, read=2000)], None),  # warm from an earlier run
     ],
 )
 def test_check_caching(usages, expected):
