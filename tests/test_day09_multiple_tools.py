@@ -28,6 +28,21 @@ def test_market_value_depreciates_with_age_and_mileage():
     assert low < older < high
 
 
+def test_market_value_never_goes_negative_and_keeps_low_below_high():
+    result = market_value("Honda", "Civic", 2018, 1_000_000, current_year=2026)
+    low, high = result["range"]
+    assert result["estimate"] == 26000 * 0.05 and 0 < low < high
+
+
+@pytest.mark.parametrize(
+    ("year", "mileage", "message"),
+    [(1066, 1000, "outside 1950"), (2030, 0, "outside 1950"), (2018, -5, "negative")],
+)
+def test_market_value_rejects_impossible_inputs(year, mileage, message):
+    with pytest.raises(ValueError, match=message):
+        market_value("Honda", "Civic", year, mileage, current_year=2026)
+
+
 def test_market_value_rejects_unknown_models():
     with pytest.raises(ValueError, match="no market data"):
         market_value("Lada", "Niva", 2010, 100000)

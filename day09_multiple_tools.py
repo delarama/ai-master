@@ -47,17 +47,30 @@ _HISTORIES = {
 }
 
 
+SCRAP_FLOOR = 0.05  # share of the new price a running car is always worth, at least
+
+
 def market_value(
     make: str, model: str, year: int, mileage_km: int, current_year: int | None = None
 ) -> dict[str, Any]:
-    """Rough private-sale value: 7% depreciation a year, minus $0.03/km over 15k km/yr."""
+    """Rough private-sale value: 7% depreciation a year, minus $0.03/km over 15k km/yr.
+
+    Never below a scrap floor (5% of the new price): a car with a million km is
+    worth little, not a negative amount, and a negative "estimate" would send
+    the model's counter-offer maths somewhere absurd.
+    """
     base = _BASE_VALUES.get((make.lower(), model.lower()))
     if base is None:
         raise ValueError(f"no market data for {make} {model}")
-    age = max(0, (current_year or date.today().year) - year)
+    this_year = current_year or date.today().year
+    if not 1950 <= year <= this_year + 1:  # same plausible range as Day 06's checks
+        raise ValueError(f"year {year} is outside 1950-{this_year + 1}")
+    if mileage_km < 0:
+        raise ValueError("mileage can't be negative")
+    age = max(0, this_year - year)
     value = base * 0.93**age
     excess_km = max(0, mileage_km - 15000 * age)
-    value -= excess_km * 0.03
+    value = max(value - excess_km * 0.03, base * SCRAP_FLOOR)
     low, high = round(value * 0.93, -2), round(value * 1.07, -2)
     return {"estimate": round(value, -2), "range": [low, high], "currency": "USD"}
 
