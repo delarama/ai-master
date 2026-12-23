@@ -21,6 +21,7 @@ The market and history data are canned stand-ins for real APIs.
 """
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -75,10 +76,13 @@ def market_value(
     return {"estimate": round(value, -2), "range": [low, high], "currency": "USD"}
 
 
+VIN_PATTERN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")  # I, O and Q are never used
+
+
 def vehicle_history(vin: str) -> dict[str, Any]:
-    """Accident/ownership record for a VIN (17 characters, no I/O/Q)."""
+    """Accident/ownership record for a VIN (17 letters and digits, no I/O/Q)."""
     vin = vin.strip().upper()
-    if len(vin) != 17 or set(vin) & set("IOQ"):
+    if not VIN_PATTERN.fullmatch(vin):  # length alone let "!!!!!!!!!!!!!!!!!" through
         raise ValueError(f"invalid VIN {vin!r}")
     return _HISTORIES.get(vin, {"accidents": 0, "owners": None, "note": "no records found"})
 

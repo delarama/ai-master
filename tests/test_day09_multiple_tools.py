@@ -48,7 +48,17 @@ def test_market_value_rejects_unknown_models():
         market_value("Lada", "Niva", 2010, 100000)
 
 
-@pytest.mark.parametrize("vin", ["SHORT", "2HGFC2F59JH00000I", ""])
+@pytest.mark.parametrize(
+    "vin",
+    [
+        "SHORT",
+        "2HGFC2F59JH00000I",
+        "",
+        "!!!!!!!!!!!!!!!!!",
+        "2HGFC2F5 JH000001",
+        "2HGFC2F59JH00000É",
+    ],
+)
 def test_vehicle_history_validates_vin(vin):
     with pytest.raises(ValueError, match="invalid VIN"):
         vehicle_history(vin)
