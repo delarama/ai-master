@@ -131,8 +131,15 @@ def check_caching(usages: list[Any]) -> str | None:
     """A warning if the cache never paid off; None if later requests read from it."""
     if len(usages) < 2:
         return None
+    # Reads mean the cache paid off. Check them first: a cache still warm from an
+    # earlier run (within 5 minutes) is read by every request and written by none.
+    if any(u.cache_read_input_tokens for u in usages):
+        return None
     if not any(u.cache_creation_input_tokens for u in usages):
-        return "Nothing was cached: is the prefix under the model's minimum (512 tokens)?"
+        return (
+            "Nothing was cached: is the prefix under the model's minimum "
+            "(512 tokens on current models, up to 4096 on some older ones)?"
+        )
     if not any(u.cache_read_input_tokens for u in usages[1:]):
         return (
             "The cache was written but never read: something in the prefix changes "
