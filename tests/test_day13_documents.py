@@ -106,7 +106,7 @@ def test_with_footnotes_numbers_sources_and_dedupes():
 def test_ask_documents_sends_documents_before_question():
     client = fake_client()
     client.messages.create.return_value = SimpleNamespace(
-        content=[text_block("Fix the brakes", [cite_page("replace soon")])]
+        content=[text_block("Fix the brakes", [cite_page("replace soon")])], stop_reason="end_turn"
     )
     answer, sources = ask_documents(client, "Safe?", [pdf_block(PDF, "Report")])
 
@@ -114,3 +114,12 @@ def test_ask_documents_sends_documents_before_question():
     assert sources[0].where == "p. 1"
     content = client.messages.create.call_args.kwargs["messages"][0]["content"]
     assert [part["type"] for part in content] == ["document", "text"]
+
+
+def test_ask_documents_flags_a_cut_off_answer():
+    client = fake_client()
+    client.messages.create.return_value = SimpleNamespace(
+        content=[text_block("Fix the bra", [])], stop_reason="max_tokens"
+    )
+    answer, _ = ask_documents(client, "Safe?", [pdf_block(PDF, "Report")])
+    assert answer.startswith("Fix the bra\n[warning: ") and "max_tokens" in answer
