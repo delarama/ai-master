@@ -24,7 +24,13 @@ from typing import Any
 
 import anthropic
 
-from common import DEFAULT_MAX_TOKENS, DEFAULT_MODEL, friendly_api_errors, make_client
+from common import (
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MODEL,
+    friendly_api_errors,
+    make_client,
+    stop_warning,
+)
 
 MAX_PDF_BYTES = 32 * 1024 * 1024  # request size limit; PDFs are also capped at 600 pages
 # The PDF travels base64-encoded (4 bytes per 3), so the raw file must be ~24 MB or less
@@ -158,7 +164,11 @@ def ask_documents(
         max_tokens=DEFAULT_MAX_TOKENS,
         messages=[{"role": "user", "content": [*documents, {"type": "text", "text": question}]}],
     )
-    return with_footnotes(response.content)
+    answer, sources = with_footnotes(response.content)
+    # Same rule as final_answer(): a cut-off or refused answer must say so, not pass as complete.
+    if warning := stop_warning(response.stop_reason):
+        answer = f"{answer}\n[warning: {warning}]"
+    return answer, sources
 
 
 if __name__ == "__main__":

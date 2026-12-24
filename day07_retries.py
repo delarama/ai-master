@@ -25,9 +25,9 @@ from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
     SELLER_SYSTEM_PROMPT,
+    final_answer,
     friendly_api_errors,
     make_client,
-    response_text,
 )
 
 
@@ -121,4 +121,4 @@ if __name__ == "__main__":
             system=SELLER_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": BUYER_OPENING}],
         )
-        print(response_text(reply))
+        print(final_answer(reply))

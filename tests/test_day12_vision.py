@@ -79,11 +79,18 @@ def test_make_test_png_is_a_valid_png():
 def test_describe_puts_image_before_the_question():
     client = fake_client()
     client.messages.create.return_value = SimpleNamespace(
-        content=[SimpleNamespace(type="text", text="Three coloured stripes.")]
+        content=[SimpleNamespace(type="text", text="Three coloured stripes.")],
+        stop_reason="end_turn",
     )
     assert describe_image(client, PNG) == "Three coloured stripes."
     content = client.messages.create.call_args.kwargs["messages"][0]["content"]
     assert [part["type"] for part in content] == ["image", "text"]
+
+
+def test_describe_flags_a_refused_or_cut_off_description():
+    client = fake_client()
+    client.messages.create.return_value = SimpleNamespace(content=[], stop_reason="refusal")
+    assert "[warning: " in describe_image(client, PNG)
 
 
 def test_extract_dashboard_parses_into_model():
@@ -161,3 +168,37 @@ def test_images_over_8000px_are_rejected():
     with pytest.raises(ValueError, match="9000x20 px"):
         image_block(webp_header(b"VP8X", 9000, 20))
     assert image_block(make_test_png(8000, 1))["type"] == "image"
+
+
+@pytest.mark.parametrize(
+    "truncated",
+    [
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x01",  # PNG cut inside IHDR
+        b"GIF89a\x01",  # GIF cut inside the size
+        b"\xff\xd8\xff\xe0\x00",  # JPEG cut inside the first segment
+        b"RIFF\x00\x00\x00\x00WEBPVP8 ",  # WebP with no frame header
+    ],
+)
+def test_truncated_headers_give_no_size_instead_of_crashing(truncated):
+    from day12_vision import image_size
+
+    assert image_size(truncated) is None
+    image_block(truncated)  # still a valid block: the API judges the pixels
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ({"odometer_km": 92000, "fuel_level_percent": 60}, None),
+        ({"odometer_km": None, "fuel_level_percent": None}, None),
+        ({"odometer_km": 92000, "fuel_level_percent": 140}, "outside 0-100"),
+        ({"odometer_km": -5, "fuel_level_percent": 50}, "negative"),
+        ({"odometer_km": 92000, "fuel_level_percent": None, "is_dashboard": False}, "isn't a dash"),
+    ],
+)
+def test_check_reading_flags_impossible_dashboard_values(fields, problem):
+    from day12_vision import DashboardReading, check_reading
+
+    reading = DashboardReading(warning_lights=[], **{"is_dashboard": True, **fields})
+    problems = check_reading(reading)
+    assert problems == [] if problem is None else any(problem in p for p in problems)

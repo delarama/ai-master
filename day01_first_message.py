@@ -11,9 +11,9 @@ from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
     SELLER_SYSTEM_PROMPT,
+    final_answer,
     friendly_api_errors,
     make_client,
-    response_text,
 )
 
 
@@ -32,5 +32,5 @@ def negotiate(
 if __name__ == "__main__":
     with friendly_api_errors():
         msg = negotiate(make_client())
-        print(response_text(msg))
+        print(final_answer(msg))  # adds a warning if the reply was cut off
         print(msg.usage)

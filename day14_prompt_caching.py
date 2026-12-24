@@ -26,9 +26,9 @@ import anthropic
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    final_answer,
     friendly_api_errors,
     make_client,
-    response_text,
 )
 from pricing import CACHE_WRITE_MULTIPLIER, format_usd, price_for
 
@@ -157,7 +157,7 @@ if __name__ == "__main__":
             reply = ask(client, handbook, question)
             u = reply.usage
             usages.append(u)
-            print(f"Q: {question}\nA: {response_text(reply)}")
+            print(f"Q: {question}\nA: {final_answer(reply)}")
             print(
                 f"   [written {u.cache_creation_input_tokens or 0}, read "
                 f"{u.cache_read_input_tokens or 0}, uncached {u.input_tokens} tokens]\n"

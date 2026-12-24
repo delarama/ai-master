@@ -30,10 +30,10 @@ from pydantic import BaseModel, Field
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    final_answer,
     friendly_api_errors,
     make_client,
     parsed_or_raise,
-    response_text,
 )
 
 MediaType = Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
@@ -65,10 +65,11 @@ def detect_media_type(data: bytes) -> MediaType:
 
 def image_size(data: bytes) -> tuple[int, int] | None:
     """(width, height) read from the file header, or None if it can't be read cheaply."""
-    if data.startswith(b"\x89PNG") and data[12:16] == b"IHDR":
+    # Length checks first: a truncated upload must give None, not a struct.error.
+    if data.startswith(b"\x89PNG") and data[12:16] == b"IHDR" and len(data) >= 24:
         width, height = struct.unpack(">II", data[16:24])
         return width, height
-    if data[:6] in (b"GIF87a", b"GIF89a"):
+    if data[:6] in (b"GIF87a", b"GIF89a") and len(data) >= 10:
         width, height = struct.unpack("<HH", data[6:10])
         return width, height
     if data.startswith(b"\xff\xd8"):
@@ -177,7 +178,7 @@ def describe_image(client: anthropic.Anthropic, data: bytes) -> str:
             }
         ],
     )
-    return response_text(response)
+    return final_answer(response)  # with a warning line if cut off or refused
 
 
 class DashboardReading(BaseModel):
@@ -189,6 +190,24 @@ class DashboardReading(BaseModel):
     fuel_level_percent: int | None = Field(description="Approximate fuel level 0-100, or null")
     warning_lights: list[str] = Field(description="Names of any lit warning lights")
     is_dashboard: bool = Field(description="False if the image isn't a car dashboard at all")
+
+
+def check_reading(reading: DashboardReading) -> list[str]:
+    """Rules a schema can't express, as Day 06's check_listing. Empty list = looks sane.
+
+    The model reads the photo; these catch readings no real dashboard shows,
+    like 140% fuel or a negative odometer, before anyone relies on them.
+    """
+    problems = []
+    if reading.fuel_level_percent is not None and not 0 <= reading.fuel_level_percent <= 100:
+        problems.append(f"fuel level {reading.fuel_level_percent}% is outside 0-100")
+    if reading.odometer_km is not None and reading.odometer_km < 0:
+        problems.append("odometer can't be negative")
+    if not reading.is_dashboard and (
+        reading.odometer_km is not None or reading.fuel_level_percent is not None
+    ):
+        problems.append("readings given for an image that isn't a dashboard")
+    return problems
 
 
 def extract_dashboard(client: anthropic.Anthropic, data: bytes) -> DashboardReading:
@@ -214,7 +233,10 @@ if __name__ == "__main__":
         if len(sys.argv) > 1:
             image = Path(sys.argv[1]).read_bytes()
             print(describe_image(client, image))
-            print(extract_dashboard(client, image).model_dump_json(indent=2))
+            reading = extract_dashboard(client, image)
+            print(reading.model_dump_json(indent=2))
+            for problem in check_reading(reading):
+                print(f"warning: {problem}")
         else:
             print("No image given; describing a generated test image.\n")
             print(describe_image(client, make_test_png()))

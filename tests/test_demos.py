@@ -15,6 +15,7 @@ from sdk_fake import fake_client
 
 import common
 from day06_structured_output import CarListing
+from day12_vision import DashboardReading
 from day17_rag_pipeline import QueryExpansion, RagAnswer
 from day18_llm_judge import RAG_RUBRIC, CriterionScore, Preference, Verdict
 
@@ -49,6 +50,9 @@ PARSED = {
         scores=[CriterionScore(criterion=c.name, score=4) for c in RAG_RUBRIC],
     ),
     "Preference": Preference(reasoning="A is complete.", better="A"),
+    "DashboardReading": DashboardReading(
+        odometer_km=92000, fuel_level_percent=50, warning_lights=[], is_dashboard=True
+    ),
 }
 
 
@@ -101,18 +105,14 @@ def test_demo_runs_end_to_end(script, monkeypatch, capsys):
 def test_demo_reads_a_file_given_on_the_command_line(
     script, make_file, suffix, expected_type, monkeypatch, capsys, tmp_path
 ):
-    from day12_vision import DashboardReading, make_test_png
+    from day12_vision import make_test_png
     from day13_documents import SAMPLE_REPORT, make_test_pdf
 
     path = tmp_path / f"user_file{suffix}"
     path.write_bytes(make_test_png() if make_file == "png" else make_test_pdf(SAMPLE_REPORT))
+    # parse() answers from PARSED by model name; a return_value here would be ignored,
+    # because the canned client's side_effect takes precedence.
     client = canned_client()
-    client.messages.parse.return_value = SimpleNamespace(
-        parsed_output=DashboardReading(
-            odometer_km=1, fuel_level_percent=50, warning_lights=[], is_dashboard=True
-        ),
-        stop_reason="end_turn",
-    )
     monkeypatch.setattr(common, "make_client", lambda: client)
     monkeypatch.setattr("sys.argv", [script, str(path)])
 
