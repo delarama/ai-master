@@ -30,10 +30,10 @@ from pydantic import BaseModel, Field
 from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
+    final_answer,
     friendly_api_errors,
     make_client,
     parsed_or_raise,
-    response_text,
 )
 
 MediaType = Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
@@ -178,7 +178,7 @@ def describe_image(client: anthropic.Anthropic, data: bytes) -> str:
             }
         ],
     )
-    return response_text(response)
+    return final_answer(response)  # with a warning line if cut off or refused
 
 
 class DashboardReading(BaseModel):

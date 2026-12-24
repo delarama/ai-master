@@ -79,11 +79,18 @@ def test_make_test_png_is_a_valid_png():
 def test_describe_puts_image_before_the_question():
     client = fake_client()
     client.messages.create.return_value = SimpleNamespace(
-        content=[SimpleNamespace(type="text", text="Three coloured stripes.")]
+        content=[SimpleNamespace(type="text", text="Three coloured stripes.")],
+        stop_reason="end_turn",
     )
     assert describe_image(client, PNG) == "Three coloured stripes."
     content = client.messages.create.call_args.kwargs["messages"][0]["content"]
     assert [part["type"] for part in content] == ["image", "text"]
+
+
+def test_describe_flags_a_refused_or_cut_off_description():
+    client = fake_client()
+    client.messages.create.return_value = SimpleNamespace(content=[], stop_reason="refusal")
+    assert "[warning: " in describe_image(client, PNG)
 
 
 def test_extract_dashboard_parses_into_model():
