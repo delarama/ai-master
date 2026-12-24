@@ -177,3 +177,21 @@ def test_truncated_headers_give_no_size_instead_of_crashing(truncated):
 
     assert image_size(truncated) is None
     image_block(truncated)  # still a valid block: the API judges the pixels
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ({"odometer_km": 92000, "fuel_level_percent": 60}, None),
+        ({"odometer_km": None, "fuel_level_percent": None}, None),
+        ({"odometer_km": 92000, "fuel_level_percent": 140}, "outside 0-100"),
+        ({"odometer_km": -5, "fuel_level_percent": 50}, "negative"),
+        ({"odometer_km": 92000, "fuel_level_percent": None, "is_dashboard": False}, "isn't a dash"),
+    ],
+)
+def test_check_reading_flags_impossible_dashboard_values(fields, problem):
+    from day12_vision import DashboardReading, check_reading
+
+    reading = DashboardReading(warning_lights=[], **{"is_dashboard": True, **fields})
+    problems = check_reading(reading)
+    assert problems == [] if problem is None else any(problem in p for p in problems)
