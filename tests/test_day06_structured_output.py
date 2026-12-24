@@ -44,7 +44,8 @@ def test_schema_rejects_wrong_types():
 def test_schema_marks_mileage_nullable_and_all_fields_required():
     schema = CarListing.model_json_schema()
     assert set(schema["required"]) == set(CarListing.model_fields)
-    assert {"type": "null"} in schema["properties"]["mileage_km"]["anyOf"]
+    for field in ("mileage_km", "year", "price_usd"):
+        assert {"type": "null"} in schema["properties"][field]["anyOf"]
 
 
 def test_check_listing_accepts_sane_listing():
@@ -56,3 +57,9 @@ def test_check_listing_flags_impossible_values():
     problems = check_listing(bad, today=date(2026, 11, 28))
     assert len(problems) == 3
     assert any("year 2031" in p for p in problems)
+
+
+def test_check_listing_reports_a_missing_price_or_year_instead_of_crashing():
+    vague = GOOD.model_copy(update={"year": None, "price_usd": None})
+    problems = check_listing(vague, today=date(2026, 11, 28))
+    assert problems == ["no model year stated", "no asking price stated"]
