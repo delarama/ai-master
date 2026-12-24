@@ -161,3 +161,19 @@ def test_images_over_8000px_are_rejected():
     with pytest.raises(ValueError, match="9000x20 px"):
         image_block(webp_header(b"VP8X", 9000, 20))
     assert image_block(make_test_png(8000, 1))["type"] == "image"
+
+
+@pytest.mark.parametrize(
+    "truncated",
+    [
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x01",  # PNG cut inside IHDR
+        b"GIF89a\x01",  # GIF cut inside the size
+        b"\xff\xd8\xff\xe0\x00",  # JPEG cut inside the first segment
+        b"RIFF\x00\x00\x00\x00WEBPVP8 ",  # WebP with no frame header
+    ],
+)
+def test_truncated_headers_give_no_size_instead_of_crashing(truncated):
+    from day12_vision import image_size
+
+    assert image_size(truncated) is None
+    image_block(truncated)  # still a valid block: the API judges the pixels

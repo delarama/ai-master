@@ -65,10 +65,11 @@ def detect_media_type(data: bytes) -> MediaType:
 
 def image_size(data: bytes) -> tuple[int, int] | None:
     """(width, height) read from the file header, or None if it can't be read cheaply."""
-    if data.startswith(b"\x89PNG") and data[12:16] == b"IHDR":
+    # Length checks first: a truncated upload must give None, not a struct.error.
+    if data.startswith(b"\x89PNG") and data[12:16] == b"IHDR" and len(data) >= 24:
         width, height = struct.unpack(">II", data[16:24])
         return width, height
-    if data[:6] in (b"GIF87a", b"GIF89a"):
+    if data[:6] in (b"GIF87a", b"GIF89a") and len(data) >= 10:
         width, height = struct.unpack("<HH", data[6:10])
         return width, height
     if data.startswith(b"\xff\xd8"):
