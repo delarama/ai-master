@@ -255,3 +255,13 @@ def test_parse_sse_keeps_non_json_data_as_text_instead_of_crashing():
         ("message", "hello"),
         ("done", {"complete": True}),
     ]
+
+
+@pytest.mark.parametrize("chunks", [(), ("", "  \n")])
+def test_an_empty_summary_is_not_reported_as_complete(chunks):
+    # Day 22 answers an empty summary with a 502; the stream must agree it failed.
+    _, events = post(streaming_client(chunks=chunks))
+    done = events[-1]
+    assert done.event == "done"
+    assert done.data["complete"] is False
+    assert done.data["warning"] == "Model returned an empty summary."
