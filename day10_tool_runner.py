@@ -92,7 +92,16 @@ def run_with_tool_runner(
     run = AgentRun(answer="")
     for message in runner:  # one assistant message per turn
         run.turns.append([b.name for b in message.content if b.type == "tool_use"])
-    run.answer = final_answer(runner.until_done())
+    final = runner.until_done()
+    if final.stop_reason == "tool_use":
+        # The runner stops at max_iterations even mid-task, and the last message holds only
+        # tool calls, so its text is empty. Say so, as Day 08's loop does, not return "".
+        run.answer = (
+            f"[no final answer: stopped after {max_iterations} turns with tools still "
+            "being called; raise max_iterations or simplify the question]"
+        )
+    else:
+        run.answer = final_answer(final)
     return run
 
 

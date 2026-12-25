@@ -80,6 +80,7 @@ def test_max_iterations_caps_the_loop():
 
     assert len(sent) == 2
     assert len(run.turns) == 2
+    assert run.answer.startswith("[no final answer: stopped after 2 turns")
 
 
 @pytest.mark.parametrize("tool", TOOLS)
