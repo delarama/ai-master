@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from sdk_fake import fake_client
 
+from day08_tool_use import TurnLimitError
 from day09_multiple_tools import TOOLS, dispatch, market_value, run_agent, vehicle_history
 
 
@@ -126,7 +127,7 @@ def test_run_agent_gives_up_after_max_turns():
     client.messages.create.return_value = reply(
         tool_use("x", "calculator", expression="1+1"), stop_reason="tool_use"
     )
-    with pytest.raises(RuntimeError, match="No final answer"):
+    with pytest.raises(TurnLimitError, match="No final answer"):
         run_agent(client, "q", max_turns=2)
 
 

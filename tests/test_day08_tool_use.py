@@ -3,7 +3,14 @@ from types import SimpleNamespace
 import pytest
 from sdk_fake import fake_client
 
-from day08_tool_use import CALCULATOR_TOOL, ask_with_tools, calculate, format_number, run_tool
+from day08_tool_use import (
+    CALCULATOR_TOOL,
+    TurnLimitError,
+    ask_with_tools,
+    calculate,
+    format_number,
+    run_tool,
+)
 
 
 def text(t):
@@ -88,7 +95,7 @@ def test_ask_with_tools_runs_calls_and_returns_final_answer():
 def test_ask_with_tools_gives_up_after_max_turns():
     client = fake_client()
     client.messages.create.return_value = reply(tool_use("t", "1+1"), stop_reason="tool_use")
-    with pytest.raises(RuntimeError, match="No final answer"):
+    with pytest.raises(TurnLimitError, match="No final answer"):
         ask_with_tools(client, "q", max_turns=3)
     assert client.messages.create.call_count == 3
 
@@ -149,3 +156,8 @@ def test_ordinary_powers_still_work():
 def test_non_string_expression_is_a_tool_error_not_a_crash(bad):
     result = run_tool("calculator", {"expression": bad})
     assert result["is_error"] and "must be a string" in result["content"]
+
+
+def test_turn_limit_error_is_still_a_runtime_error():
+    # Callers that caught RuntimeError before keep working.
+    assert issubclass(TurnLimitError, RuntimeError)
