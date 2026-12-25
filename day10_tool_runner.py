@@ -72,6 +72,21 @@ def calculator(expression: str) -> str:
 TOOLS: list[BetaFunctionTool[Any]] = [market_value, vehicle_history, calculator]
 
 
+def runner_answer(final: Any, max_iterations: int) -> str:
+    """The text of the runner's last message, honest about how the loop ended.
+
+    The runner stops at `max_iterations` even mid-task; that last message holds only
+    tool calls, so its text is empty. Say the limit was hit (as Day 08's loop does)
+    instead of returning "". Day 25's coach uses this too.
+    """
+    if final.stop_reason == "tool_use":
+        return (
+            f"[no final answer: stopped after {max_iterations} turns with tools still "
+            "being called; raise max_iterations or simplify the question]"
+        )
+    return final_answer(final)
+
+
 @dataclass
 class AgentRun:
     answer: str
@@ -92,16 +107,7 @@ def run_with_tool_runner(
     run = AgentRun(answer="")
     for message in runner:  # one assistant message per turn
         run.turns.append([b.name for b in message.content if b.type == "tool_use"])
-    final = runner.until_done()
-    if final.stop_reason == "tool_use":
-        # The runner stops at max_iterations even mid-task, and the last message holds only
-        # tool calls, so its text is empty. Say so, as Day 08's loop does, not return "".
-        run.answer = (
-            f"[no final answer: stopped after {max_iterations} turns with tools still "
-            "being called; raise max_iterations or simplify the question]"
-        )
-    else:
-        run.answer = final_answer(final)
+    run.answer = runner_answer(runner.until_done(), max_iterations)
     return run
 
 

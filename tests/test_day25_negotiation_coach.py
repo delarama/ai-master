@@ -472,3 +472,15 @@ def test_main_eval_runs_the_suite_on_a_traced_client(monkeypatch, capsys):
     d25.main(["--eval"])
     assert seen == [client] and "1/1 scenarios passed" in capsys.readouterr().out
     client.with_options.assert_called_once()  # Day 24's tracer was attached
+
+
+def test_hitting_the_turn_limit_is_reported_not_an_empty_reply():
+    looping = [
+        api_message(f"m{i}", [tool_use(f"t{i}", "calculator", expression="1+1")], "tool_use")
+        for i in range(3)
+    ]
+    client, sent = offline_client(looping)
+    turn = coach(client, deal(), "hi", max_iterations=2)
+    assert len(sent) == 2
+    assert turn.advice is None
+    assert turn.reply.startswith("[no final answer: stopped after 2 turns")
