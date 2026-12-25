@@ -84,6 +84,15 @@ class Event:
     id: str | None = None
 
 
+def _decode(payload: str) -> Any:
+    """Our events carry JSON, but SSE data is free text: keep anything else as a string,
+    so one plain `data: ping` (from a proxy or another server) can't crash the reader."""
+    try:
+        return json.loads(payload)
+    except ValueError:
+        return payload
+
+
 def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
     """Parse an SSE stream line by line (the client side of `sse`).
 
@@ -99,7 +108,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
         line = raw.rstrip("\r\n")
         if not line:
             if data:
-                yield Event(event, json.loads("\n".join(data)), id_)
+                yield Event(event, _decode("\n".join(data)), id_)
             event, data = "message", []  # the id is NOT reset: it carries over
             continue
         if line.startswith(":"):
@@ -121,14 +130,15 @@ def frames(stream: Any, stack: ExitStack) -> Iterator[str]:
     """SSE frames for an already-open message stream. Always closes `stack`, even
     when the caller disconnects (Starlette closes the generator, `with` runs)."""
     with stack:
-        n = 0
+        n, sent_text = 0, False
         try:
             for text in stream.text_stream:
                 n += 1
+                sent_text = sent_text or bool(text.strip())
                 yield sse("delta", {"text": text}, id=n)
             # Build the final frame inside the try too: if pricing or the usage
             # fields fail, the caller still gets an error event, not a silent end.
-            done = done_frame(stream.get_final_message())
+            done = done_frame(stream.get_final_message(), sent_text)
         except anthropic.APIError as exc:
             err = translate(exc)
             yield sse("error", {"status": err.status, "detail": err.detail})
@@ -140,9 +150,15 @@ def frames(stream: Any, stack: ExitStack) -> Iterator[str]:
         yield done
 
 
-def done_frame(final: Any) -> str:
-    """The terminal `done` event: whether the answer is complete, plus usage and cost."""
+def done_frame(final: Any, sent_text: bool = True) -> str:
+    """The terminal `done` event: whether the answer is complete, plus usage and cost.
+
+    An empty summary (e.g. only a thinking block) is not complete: Day 22 answers it
+    with a 502, so the streaming twin must not call the same reply a success.
+    """
     warning = common.stop_warning(final.stop_reason)
+    if warning is None and not sent_text:
+        warning = "Model returned an empty summary."
     return sse(
         "done",
         {

@@ -44,11 +44,10 @@ from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
     fence,
-    final_answer,
     friendly_api_errors,
     make_client,
 )
-from day10_tool_runner import calculator, market_value, vehicle_history
+from day10_tool_runner import calculator, market_value, runner_answer, vehicle_history
 
 ROOT = Path(__file__).resolve().parent
 MEMORY_DIR = ROOT / "memory" / "deals"  # git-ignored: your budget isn't for GitHub
@@ -343,7 +342,7 @@ def coach(
     called: list[str] = []
     for message in runner:
         called += [b.name for b in message.content if b.type == "tool_use"]
-    reply = final_answer(runner.until_done())
+    reply = runner_answer(runner.until_done(), max_iterations)
     return CoachTurn(advice[-1] if advice else None, reply, called, rejected)
 
 

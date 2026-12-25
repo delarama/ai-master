@@ -247,3 +247,21 @@ def test_demo_streams_and_prints(capsys):
     out = capsys.readouterr().out
     assert "200 text/event-stream" in out and "2018 Honda Civic, $17,500" in out
     assert events[-1].event == "done"
+
+
+def test_parse_sse_keeps_non_json_data_as_text_instead_of_crashing():
+    lines = ["data: hello", "", "event: done", 'data: {"complete": true}', ""]
+    assert [(e.event, e.data) for e in parse_sse(lines)] == [
+        ("message", "hello"),
+        ("done", {"complete": True}),
+    ]
+
+
+@pytest.mark.parametrize("chunks", [(), ("", "  \n")])
+def test_an_empty_summary_is_not_reported_as_complete(chunks):
+    # Day 22 answers an empty summary with a 502; the stream must agree it failed.
+    _, events = post(streaming_client(chunks=chunks))
+    done = events[-1]
+    assert done.event == "done"
+    assert done.data["complete"] is False
+    assert done.data["warning"] == "Model returned an empty summary."
