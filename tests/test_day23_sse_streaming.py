@@ -247,3 +247,11 @@ def test_demo_streams_and_prints(capsys):
     out = capsys.readouterr().out
     assert "200 text/event-stream" in out and "2018 Honda Civic, $17,500" in out
     assert events[-1].event == "done"
+
+
+def test_parse_sse_keeps_non_json_data_as_text_instead_of_crashing():
+    lines = ["data: hello", "", "event: done", 'data: {"complete": true}', ""]
+    assert [(e.event, e.data) for e in parse_sse(lines)] == [
+        ("message", "hello"),
+        ("done", {"complete": True}),
+    ]

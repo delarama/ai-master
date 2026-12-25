@@ -84,6 +84,15 @@ class Event:
     id: str | None = None
 
 
+def _decode(payload: str) -> Any:
+    """Our events carry JSON, but SSE data is free text: keep anything else as a string,
+    so one plain `data: ping` (from a proxy or another server) can't crash the reader."""
+    try:
+        return json.loads(payload)
+    except ValueError:
+        return payload
+
+
 def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
     """Parse an SSE stream line by line (the client side of `sse`).
 
@@ -99,7 +108,7 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
         line = raw.rstrip("\r\n")
         if not line:
             if data:
-                yield Event(event, json.loads("\n".join(data)), id_)
+                yield Event(event, _decode("\n".join(data)), id_)
             event, data = "message", []  # the id is NOT reset: it carries over
             continue
         if line.startswith(":"):
