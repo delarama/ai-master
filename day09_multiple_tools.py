@@ -33,7 +33,14 @@ from common import (
     friendly_api_errors,
     make_client,
 )
-from day08_tool_use import CALCULATOR_TOOL, ToolRun, calculate, format_number, run_tool_loop
+from day08_tool_use import (
+    CALCULATOR_TOOL,
+    ToolRun,
+    TurnLimitError,
+    calculate,
+    format_number,
+    run_tool_loop,
+)
 
 QUESTION = (
     "Someone is selling a 2018 Honda Civic with 92,000 km, VIN 2HGFC2F59JH000001, "
@@ -171,6 +178,10 @@ if __name__ == "__main__":
             ("none (no tools)", {"type": "none"}),
         ]
         for label, choice in choices:
-            result = run_agent(client, QUESTION, tool_choice=choice)
+            try:
+                result = run_agent(client, QUESTION, tool_choice=choice)
+            except TurnLimitError as exc:  # report it and go on to the next setting
+                print(f"=== tool_choice: {label} — {exc}\n")
+                continue
             print(f"=== tool_choice: {label} — {result.turns} turn(s), calls: {result.calls}")
             print(result.answer, end="\n\n")

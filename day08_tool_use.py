@@ -127,6 +127,10 @@ def run_tool(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
         return {"type": "tool_result", "content": f"Error: {exc}", "is_error": True}
 
 
+class TurnLimitError(RuntimeError):
+    """The model was still calling tools when the loop hit `max_turns`."""
+
+
 @dataclass
 class ToolRun:
     """Outcome of a tool loop: the final answer, tools called in order, turns taken."""
@@ -168,7 +172,9 @@ def run_tool_loop(
                 results.append({**dispatch(block.name, block.input), "tool_use_id": block.id})
         # All results for one turn go back together in a single user message.
         messages.append({"role": "user", "content": results})
-    raise RuntimeError(f"No final answer after {max_turns} turns")
+    raise TurnLimitError(
+        f"No final answer after {max_turns} turns: the model was still calling tools"
+    )
 
 
 def ask_with_tools(
@@ -181,6 +187,9 @@ def ask_with_tools(
 
 if __name__ == "__main__":
     with friendly_api_errors():
-        answer, calls = ask_with_tools(make_client(), QUESTION)
+        try:
+            answer, calls = ask_with_tools(make_client(), QUESTION)
+        except TurnLimitError as exc:  # a message, not a traceback
+            raise SystemExit(str(exc)) from exc
         print(answer)
         print(f"\n--- calculator calls: {calls}")

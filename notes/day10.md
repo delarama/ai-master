@@ -24,3 +24,4 @@ The tests build a **real** `anthropic.Anthropic` client on an `httpx2.MockTransp
 - Learn the loop by hand once (Day 08), then let the runner own it.
 - Type hints and docstrings become API documentation the model reads, so write them carefully.
 - Keep `max_iterations` set; an agent that loops forever still costs money.
+- `max_iterations` stops the runner even mid-task: if the final message's `stop_reason` is `tool_use`, there is no answer, so the script says the turn limit was hit instead of printing nothing.
