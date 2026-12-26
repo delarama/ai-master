@@ -6,8 +6,10 @@ from sdk_fake import fake_client
 from day03_multiturn import Conversation, ask, chat_loop
 
 
-def _reply(text):
-    return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)])
+def _reply(text, stop_reason="end_turn"):
+    return SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=text)], stop_reason=stop_reason
+    )
 
 
 def test_alternation_is_enforced():
@@ -53,7 +55,8 @@ def test_ask_ignores_non_text_blocks():
         content=[
             SimpleNamespace(type="thinking", text="hmm"),
             SimpleNamespace(type="text", text="ok"),
-        ]
+        ],
+        stop_reason="end_turn",
     )
     assert ask(client, Conversation(system="s"), "hi") == "ok"
 
@@ -127,3 +130,15 @@ def test_a_failed_call_leaves_the_conversation_usable():
     )
     assert ask(client, convo, "Is it still available?") == "Yes."  # not "two user messages"
     assert [m["role"] for m in convo.messages] == ["user", "assistant"]
+
+
+def test_a_cut_off_reply_is_kept_but_flagged_to_the_user_only():
+    client = fake_client()
+    client.messages.create.return_value = _reply("I could go down to", stop_reason="max_tokens")
+    convo = Conversation(system="s")
+
+    shown = ask(client, convo, "best price?")
+
+    assert shown.startswith("I could go down to\n[warning: ") and "max_tokens" in shown
+    # The history holds only what the model said, so the warning is never resent.
+    assert convo.messages[-1] == {"role": "assistant", "content": "I could go down to"}

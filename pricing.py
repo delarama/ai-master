@@ -20,14 +20,26 @@ class Price:
     input: float
     output: float
     cache_read: float
+    # Some models bill long prompts at a higher rate. When the whole prompt (uncached +
+    # cache writes + cache reads) exceeds `long_above` tokens, every token of the
+    # request is priced at `long` instead.
+    long: "Price | None" = None
+    long_above: int = 0
 
 
 PRICES: dict[str, Price] = {
     "claude-fable-5-2": Price(input=8.00, output=40.00, cache_read=0.20),
     "claude-opus-5-5": Price(input=4.00, output=20.00, cache_read=0.20),
     "claude-sonnet-5-5": Price(input=2.00, output=10.00, cache_read=0.10),
-    # Prompts up to 100K tokens; cache reads at the general ~0.1x rate.
-    "claude-haiku-5-5": Price(input=0.10, output=0.50, cache_read=0.01),
+    # $0.10 / $0.50 for prompts up to 100K tokens, $0.50 / $2.50 beyond;
+    # cache reads at the general ~0.1x rate of each tier.
+    "claude-haiku-5-5": Price(
+        input=0.10,
+        output=0.50,
+        cache_read=0.01,
+        long=Price(input=0.50, output=2.50, cache_read=0.05),
+        long_above=100_000,
+    ),
 }
 
 
@@ -56,7 +68,12 @@ def tokens_cost(
     `input_tokens` from the API excludes cached tokens, which are reported
     separately; leaving them out under-reports the cost of any cached request.
     """
+    if ttl not in CACHE_WRITE_MULTIPLIER:
+        raise ValueError(f"Unknown cache TTL {ttl!r}; use one of {sorted(CACHE_WRITE_MULTIPLIER)}")
     price = price_for(model)
+    prompt_tokens = input_tokens + cache_write_tokens + cache_read_tokens
+    if price.long is not None and prompt_tokens > price.long_above:
+        price = price.long
     return (
         input_tokens * price.input
         + cache_write_tokens * price.input * CACHE_WRITE_MULTIPLIER[ttl]
