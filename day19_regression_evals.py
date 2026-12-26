@@ -39,6 +39,7 @@ from common import (
     positive_int,
     response_text,
 )
+from pricing import usage_cost
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "evals" / "listing_summary.jsonl"
@@ -149,8 +150,11 @@ class CaseResult:
     samples: int
     failures: tuple[str, ...]  # distinct failure reasons seen across samples
     example: str  # one output, for eyeballing
-    input_tokens: int = 0  # summed over samples, so a run's cost can be priced
+    input_tokens: int = 0  # summed over samples, for reporting
     output_tokens: int = 0
+    # Priced call by call, then summed: pricing a summed token count would treat many
+    # small prompts as one huge one (and Haiku 5.5 bills prompts over 100K at 5x).
+    cost_usd: float = 0.0
 
     @property
     def rate(self) -> float:
@@ -160,7 +164,7 @@ class CaseResult:
 def run_case(client: anthropic.Anthropic, system: str, case: Case, samples: int = 3) -> CaseResult:
     if samples < 1:
         raise ValueError("samples must be at least 1")
-    passes, example, tokens_in, tokens_out = 0, "", 0, 0
+    passes, example, tokens_in, tokens_out, cost = 0, "", 0, 0, 0.0
     failures: list[str] = []
     for _ in range(samples):
         reply = summarise_reply(client, system, case.ad)
@@ -168,11 +172,12 @@ def run_case(client: anthropic.Anthropic, system: str, case: Case, samples: int 
         if usage := getattr(reply, "usage", None):
             tokens_in += usage.input_tokens
             tokens_out += usage.output_tokens
+            cost += usage_cost(DEFAULT_MODEL, usage)
         example = example or output
         reasons = [r for check in case.checks if (r := check.failure(output))]
         passes += not reasons
         failures.extend(r for r in reasons if r not in failures)
-    return CaseResult(passes, samples, tuple(failures), example, tokens_in, tokens_out)
+    return CaseResult(passes, samples, tuple(failures), example, tokens_in, tokens_out, cost)
 
 
 def run_suite(

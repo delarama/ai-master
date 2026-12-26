@@ -24,9 +24,9 @@ WHEN = datetime(2026, 12, 13, 17, 0, tzinfo=UTC)
 
 
 def results(**passes):
-    """CaseResults with 3 samples each and 100/20 tokens per sample."""
+    """CaseResults with 3 samples each and 100/20 tokens per sample, priced on Sonnet 5.5."""
     return {
-        name: CaseResult(p, 3, (), "", input_tokens=300, output_tokens=60)
+        name: CaseResult(p, 3, (), "", input_tokens=300, output_tokens=60, cost_usd=0.0012)
         for name, p in passes.items()
     }
 
@@ -73,8 +73,8 @@ def test_make_entry_totals_rates_tokens_and_cost():
     assert (e.passes, e.total, e.samples) == (4, 6, 3)
     assert e.rates == {"a": 1.0, "b": pytest.approx(1 / 3)}
     assert (e.input_tokens, e.output_tokens) == (600, 120)
-    # Sonnet 5.5: $2 / MTok in, $10 / MTok out
-    assert e.cost_usd == pytest.approx((600 * 2 + 120 * 10) / 1_000_000)
+    # The run's cost is the sum of each case's per-call cost, never re-priced from totals.
+    assert e.cost_usd == pytest.approx(2 * 0.0012)
     assert e.sha == prompt_sha(PROMPTS["v2"])
     assert e.when == "2026-12-13T17:00:00+00:00"
 
