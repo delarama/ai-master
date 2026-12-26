@@ -256,6 +256,8 @@ def test_run_case_sums_token_usage_across_samples():
     ] * 3
     result = run_case(client, "s", CASE, samples=3)
     assert (result.input_tokens, result.output_tokens) == (300, 60)
+    # Sonnet 5.5, priced per call: 3 x (100 x $2 + 20 x $10) / 1M
+    assert result.cost_usd == pytest.approx(3 * (100 * 2 + 20 * 10) / 1_000_000)
     assert run_case(client_saying("2018"), "s", CASE, samples=1).input_tokens == 0  # no usage
 
 
@@ -275,3 +277,17 @@ def test_summary_request_is_what_summarise_sends():
     expected = summary_request(PROMPTS["v2"], "2018 Civic <b>")
     assert client.messages.create.call_args.kwargs == expected
     assert summary_request("s", "x")["messages"][0]["content"].startswith("<ad>")
+
+
+def test_many_small_calls_are_not_priced_as_one_huge_prompt(monkeypatch):
+    # 60 Haiku calls of 2,000 tokens: 120K in total, but each prompt is far under 100K.
+    monkeypatch.setattr(d19, "DEFAULT_MODEL", "claude-haiku-5-5")
+    reply = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="2018")],
+        stop_reason="end_turn",
+        usage=SimpleNamespace(input_tokens=2000, output_tokens=0),
+    )
+    client = fake_client()
+    client.messages.create.return_value = reply
+    result = run_case(client, "s", CASE, samples=60)
+    assert result.cost_usd == pytest.approx(60 * 2000 * 0.10 / 1_000_000)  # the low tier

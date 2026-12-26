@@ -82,3 +82,17 @@ def test_cache_reads_are_cheaper_than_input_for_every_model():
 def test_check_caching(usages, expected):
     warning = check_caching(usages)
     assert warning is None if expected is None else expected in warning
+
+
+def test_input_cost_applies_the_long_prompt_tier():
+    # One Haiku 5.5 request reading 150K cached tokens is a >100K prompt: the higher tier.
+    from types import SimpleNamespace
+
+    from day14_prompt_caching import input_cost
+
+    u = SimpleNamespace(
+        input_tokens=10, cache_creation_input_tokens=0, cache_read_input_tokens=150_000
+    )
+    cost = input_cost([u], model="claude-haiku-5-5")
+    assert cost.with_cache == pytest.approx((10 * 0.50 + 150_000 * 0.05) / 1_000_000)
+    assert cost.without_cache == pytest.approx(150_010 * 0.50 / 1_000_000)

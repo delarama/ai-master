@@ -96,6 +96,8 @@ def create_with_retry(
     If the server asks for a longer wait than `max_wait` seconds, the error is
     raised at once: better to fail visibly than to hang a script for an hour.
     """
+    if max_attempts < 1:  # else the loop never runs and we'd hit "unreachable" below
+        raise ValueError(f"max_attempts must be at least 1, got {max_attempts}")
     no_sdk_retries = client.with_options(max_retries=0)
     for attempt in range(1, max_attempts + 1):
         try:

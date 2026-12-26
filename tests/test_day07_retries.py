@@ -122,3 +122,11 @@ def test_create_with_retry_honours_a_short_retry_after():
     waits = []
     assert create_with_retry(client, sleep=waits.append, **REQUEST) is OK
     assert waits[0] >= 7
+
+
+@pytest.mark.parametrize("attempts", [0, -1])
+def test_max_attempts_below_one_is_a_clear_error_before_any_call(attempts):
+    client = fake_client()
+    with pytest.raises(ValueError, match="max_attempts must be at least 1"):
+        create_with_retry(client, max_attempts=attempts, model="m", max_tokens=1, messages=[])
+    client.with_options.assert_not_called()  # validated before any client is built
