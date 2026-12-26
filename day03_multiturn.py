@@ -19,6 +19,7 @@ from common import (
     friendly_api_errors,
     make_client,
     response_text,
+    stop_warning,
 )
 
 Message = anthropic.types.MessageParam
@@ -82,6 +83,10 @@ def ask(client: anthropic.Anthropic, convo: Conversation, text: str) -> str:
         convo.drop_pending_user()
         return f"[no reply: stop_reason={response.stop_reason}; try rephrasing]"
     convo.add_assistant(reply)
+    # Cut off mid-reply: keep what was said (the history stays valid), but tell the user.
+    # The warning goes only to the caller, never into the history we resend.
+    if warning := stop_warning(response.stop_reason):
+        return f"{reply}\n[warning: {warning}]"
     return reply
 
 
