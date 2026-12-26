@@ -30,7 +30,7 @@ from common import (
     friendly_api_errors,
     make_client,
 )
-from pricing import CACHE_WRITE_MULTIPLIER, format_usd, price_for
+from pricing import format_usd, tokens_cost
 
 QUESTIONS = [
     "What's the return window, and who pays for the inspection if a car comes back?",
@@ -114,16 +114,14 @@ class CacheCost:
 
 def input_cost(usages: list[Any], model: str = DEFAULT_MODEL) -> CacheCost:
     """Input cost of a run with caching, versus the same tokens all billed at full price."""
-    price = price_for(model)
-    base, write_multiplier = price.input, CACHE_WRITE_MULTIPLIER["5m"]
+    # Priced per request through pricing.tokens_cost (not a copy of its formula), so
+    # tiers that depend on prompt size, like Haiku 5.5's over 100K tokens, apply here too.
     with_cache = without = 0.0
     for u in usages:
         written = u.cache_creation_input_tokens or 0
         read = u.cache_read_input_tokens or 0
-        with_cache += (
-            u.input_tokens * base + written * base * write_multiplier + read * price.cache_read
-        ) / 1_000_000
-        without += (u.input_tokens + written + read) * base / 1_000_000
+        with_cache += tokens_cost(model, u.input_tokens, 0, written, read)
+        without += tokens_cost(model, u.input_tokens + written + read)
     return CacheCost(with_cache, without)
 
 
