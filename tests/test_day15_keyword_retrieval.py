@@ -185,3 +185,21 @@ def test_chunks_without_indexable_words_do_not_crash_search():
     assert index.search("the cat") == []
     assert BM25Index([Chunk("a", "!!!"), Chunk("b", "cat")]).search("cat")[0][1].source == "b"
     assert BM25Index([]).search("cat") == []
+
+
+def test_repeated_headings_get_unique_source_ids():
+    md = "# T\n\n## Example\none\n\n## Other\ntwo\n\n## Example\nthree\n"
+    sources = [c.source for c in split_sections("x.md", md)]
+    assert sources == ["notes/x.md#T", "notes/x.md#Example", "notes/x.md#Other",
+                       "notes/x.md#Example (2)"]  # fmt: skip
+
+
+def test_every_real_note_chunk_has_a_unique_source_id():
+    # Citation checks (Days 15 and 17) assume one id names one chunk.
+    from collections import Counter
+
+    from day16_chunking import by_headings_with_context, chunk_corpus, load_documents
+
+    for chunks in (load_notes(), chunk_corpus(by_headings_with_context, load_documents())):
+        dupes = [s for s, n in Counter(c.source for c in chunks).items() if n > 1]
+        assert dupes == []

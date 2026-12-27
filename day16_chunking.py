@@ -168,7 +168,7 @@ def load_documents(
     notes_dir: Path = NOTES_DIR, exclude: frozenset[str] = EVAL_EXCLUDES
 ) -> dict[str, str]:
     return {
-        path.name: path.read_text()
+        path.name: path.read_text(encoding="utf-8")
         for path in sorted(notes_dir.glob("*.md"))
         if path.name not in exclude
     }

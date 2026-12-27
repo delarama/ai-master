@@ -3,7 +3,11 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+# PLW1514: every text-mode open()/read_text()/write_text() names its encoding. The notes
+# are UTF-8; Windows' default (often cp1252) would read them as mojibake.
+select = ["E", "F", "I", "UP", "B", "PLW1514"]
+preview = true  # PLW1514 is a preview rule...
+explicit-preview-rules = true  # ...and only rules selected by exact code use preview
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
