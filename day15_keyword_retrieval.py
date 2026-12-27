@@ -82,11 +82,17 @@ class Chunk:
 def split_sections(name: str, markdown: str) -> list[Chunk]:
     """One chunk per `##` section; the title and intro form their own chunk."""
     chunks = []
+    seen: dict[str, int] = {}
     for part in re.split(r"(?m)^(?=## )", markdown):
         part = part.strip()
         if not part:
             continue
         heading = part.splitlines()[0].lstrip("# ").strip()
+        # Source ids must be unique: citations name a chunk by id (Day 17 checks them).
+        # A second "## Example" in the same note becomes "Example (2)".
+        seen[heading] = seen.get(heading, 0) + 1
+        if seen[heading] > 1:
+            heading = f"{heading} ({seen[heading]})"
         chunks.append(Chunk(f"notes/{name}#{heading}", part))
     return chunks
 
