@@ -138,8 +138,9 @@ def generate(client: anthropic.Anthropic, question: str, chunks: Sequence[Chunk]
 def split_citations(answer: RagAnswer, retrieved: Sequence[Chunk]) -> tuple[list[str], list[str]]:
     """(verified, unverified) source ids: was each cited chunk among those given?"""
     known = {chunk.source for chunk in retrieved}
-    verified = [s for s in answer.sources if s in known]
-    unverified = [s for s in answer.sources if s not in known]
+    cited = list(dict.fromkeys(answer.sources))  # a source cited twice is listed once
+    verified = [s for s in cited if s in known]
+    unverified = [s for s in cited if s not in known]
     return verified, unverified
 
 
@@ -155,6 +156,11 @@ class RagResult:
 
     @property
     def text(self) -> str:
+        if self.answer is None and self.retrieved:  # matched, but nothing fit the budget
+            return (
+                "The matching notes are too long to send within the context budget; "
+                "try a narrower question."
+            )
         if self.answer is None:
             return "Nothing in the notes matched that question."
         return self.answer.answer

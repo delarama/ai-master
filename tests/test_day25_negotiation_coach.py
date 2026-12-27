@@ -3,6 +3,7 @@ is exercised for real: a rejected give_advice goes back to the "model" as a tool
 error, and the next canned reply fixes it."""
 
 import json
+import re
 
 import pytest
 from sdk_fake import api_message, offline_client, tool_use
@@ -484,3 +485,33 @@ def test_hitting_the_turn_limit_is_reported_not_an_empty_reply():
     assert len(sent) == 2
     assert turn.advice is None
     assert turn.reply.startswith("[no final answer: stopped after 2 turns")
+
+
+def _deal_file(**changes):
+    data = {"deal_id": "civic", "vehicle": CIVIC, "walk_away_usd": 17000,
+            "offers": [{"party": "buyer", "amount_usd": 15000}], "notes": []}  # fmt: skip
+    return json.dumps({**data, **changes})
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"offers": [{"party": "buyer", "amount_usd": "15000"}]}, "offer 1 amount '15000'"),
+        ({"offers": [{"party": "buyer", "amount_usd": 150.5}]}, "offer 1 amount 150.5"),
+        ({"offers": [{"party": "seller", "amount_usd": -1}]}, "offer 1 amount -1"),
+        ({"offers": [{"party": "buyer", "amount_usd": True}]}, "offer 1 amount True"),
+        ({"walk_away_usd": "17000"}, "civic.json"),
+        ({"walk_away_usd": 17000.5}, "walk_away_usd must be a whole number"),
+        ({"deal_id": "other"}, "holds deal 'other', not 'civic'"),
+    ],
+)
+def test_load_rejects_bad_values_naming_the_file(changes, message, tmp_path):
+    # A hand-edited file used to load fine and then crash while building the prompt.
+    (tmp_path / "civic.json").write_text(_deal_file(**changes))
+    with pytest.raises(ValueError, match=re.escape(message)):
+        load_deal("civic", tmp_path)
+
+
+def test_a_good_deal_file_still_loads(tmp_path):
+    (tmp_path / "civic.json").write_text(_deal_file())
+    assert load_deal("civic", tmp_path).last("buyer") == 15000

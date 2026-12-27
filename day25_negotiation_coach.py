@@ -154,10 +154,23 @@ def load_deal(deal_id: str, root: Path = MEMORY_DIR) -> Deal | None:
         deal = Deal(**data, offers=offers)
     except (ValueError, TypeError, AttributeError) as exc:
         raise ValueError(f"{path.name}: damaged deal file ({exc})") from None
-    for o in offers:
+    # Dataclasses don't check types, and a file can be hand-edited: catch bad values here,
+    # naming the file, not later as a confusing crash while building the coach's prompt.
+    if deal.deal_id != deal_id:
+        raise ValueError(f"{path.name}: holds deal {deal.deal_id!r}, not {deal_id!r}")
+    if not _is_amount(deal.walk_away_usd):
+        raise ValueError(f"{path.name}: walk_away_usd must be a whole number of dollars")
+    for n, o in enumerate(offers, 1):
         if o.party not in get_args(Party):
             raise ValueError(f"{path.name}: unknown party {o.party!r}")
+        if not _is_amount(o.amount_usd):
+            raise ValueError(f"{path.name}: offer {n} amount {o.amount_usd!r} isn't whole dollars")
     return deal
+
+
+def _is_amount(value: object) -> bool:
+    """A positive whole-dollar amount (bool is an int in Python, so exclude it)."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 # --- guardrails -----------------------------------------------------------------------
