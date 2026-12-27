@@ -174,3 +174,11 @@ def test_pipeline_skips_generation_when_no_retrieved_chunk_fits():
     result = RagPipeline(BM25Index([huge]), client, expand=False).ask("TTL entries")
     assert result.answer is None and result.retrieved == [huge]
     client.messages.parse.assert_not_called()
+    # Something did match, so don't claim nothing did.
+    assert "too long" in result.text and not result.text.startswith("Nothing")
+
+
+def test_split_citations_lists_a_repeated_source_once():
+    cited = [CORPUS[0].source, "notes/x.md", CORPUS[0].source, "notes/x.md"]
+    answer = RagAnswer(answerable=True, answer="...", sources=cited)
+    assert split_citations(answer, CORPUS) == ([CORPUS[0].source], ["notes/x.md"])
