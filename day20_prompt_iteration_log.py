@@ -120,7 +120,7 @@ def load_log(path: Path = LOG) -> list[Entry]:
     if not path.exists():
         return []
     entries = []
-    for lineno, line in enumerate(path.read_text().splitlines(), start=1):
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
         try:
@@ -134,7 +134,7 @@ def load_log(path: Path = LOG) -> list[Entry]:
 def append_entry(entry: Entry, path: Path = LOG) -> None:
     """Append-only: past entries are the record, never rewritten."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as log:
+    with path.open("a", encoding="utf-8") as log:
         log.write(json.dumps(asdict(entry), sort_keys=True) + "\n")
 
 

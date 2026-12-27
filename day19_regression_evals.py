@@ -87,7 +87,7 @@ class Case:
 def load_cases(path: Path = DATASET) -> list[Case]:
     """Read and validate the golden set. Bad data fails loudly, not as silent passes."""
     cases, names = [], set()
-    for lineno, line in enumerate(path.read_text().splitlines(), start=1):
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
         try:
@@ -188,13 +188,13 @@ def run_suite(
 
 def save_baseline(results: dict[str, CaseResult], prompt: str, path: Path = BASELINE) -> None:
     data = {"prompt": prompt, "rates": {name: r.rate for name, r in sorted(results.items())}}
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def load_baseline(path: Path = BASELINE) -> dict[str, float] | None:
     if not path.exists():
         return None
-    rates = json.loads(path.read_text())["rates"]
+    rates = json.loads(path.read_text(encoding="utf-8"))["rates"]
     return {name: float(rate) for name, rate in rates.items()}
 
 

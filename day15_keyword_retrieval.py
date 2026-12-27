@@ -94,7 +94,7 @@ def split_sections(name: str, markdown: str) -> list[Chunk]:
 def load_notes(notes_dir: Path = NOTES_DIR) -> list[Chunk]:
     chunks: list[Chunk] = []
     for path in sorted(notes_dir.glob("*.md")):
-        chunks.extend(split_sections(path.name, path.read_text()))
+        chunks.extend(split_sections(path.name, path.read_text(encoding="utf-8")))
     return chunks
 
 
