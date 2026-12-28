@@ -306,12 +306,33 @@ def load_records(path: Path) -> list[UsageRecord]:
                 if not isinstance(row, dict):
                     raise TypeError("not a JSON object")
                 unknown |= row.keys() - known
-                records.append(UsageRecord(**{k: v for k, v in row.items() if k in known}))
+                record = UsageRecord(**{k: v for k, v in row.items() if k in known})
+                _check_numbers(record)
+                records.append(record)
             except (ValueError, TypeError) as exc:
+                if not line.endswith("\n"):
+                    # The log is appended one line per call, so a crash mid-write leaves a
+                    # cut-off last line. Skip it rather than lose the whole dashboard.
+                    log.warning("skipped a truncated last line", extra={"line": lineno})
+                    continue
                 raise ValueError(f"{path.name}:{lineno}: bad usage record ({exc})") from None
     if unknown:
         log.warning("ignored unknown usage fields", extra={"fields": sorted(unknown)})
     return records
+
+
+_NUMERIC_FIELDS = (
+    "status", "latency_ms", "input_tokens", "output_tokens",
+    "cache_write_tokens", "cache_read_tokens", "cost_usd",
+)  # fmt: skip
+
+
+def _check_numbers(record: UsageRecord) -> None:
+    """Dataclasses don't check types: a hand-edited "12" would load, then break the sums."""
+    for name in _NUMERIC_FIELDS:
+        value = getattr(record, name)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise TypeError(f"{name} must be a number, got {value!r}")
 
 
 def percentile(values: Sequence[float], p: float) -> float:

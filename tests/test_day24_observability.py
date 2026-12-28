@@ -429,3 +429,30 @@ def test_report_reads_the_usage_log(tmp_path, monkeypatch, capsys):
     JsonlSink(d24.USAGE_LOG)(record(model=MODEL))
     d24.main(["--report"])
     assert MODEL in capsys.readouterr().out
+
+
+def test_a_truncated_last_line_is_skipped_not_fatal(tmp_path, caplog):
+    # A crash mid-append leaves half a line at the end: keep every complete record.
+    path = tmp_path / "usage.jsonl"
+    good = json.dumps(d24.asdict(record()))
+    path.write_text(good + "\n" + good + "\n" + good[: len(good) // 2], encoding="utf-8")
+    assert len(load_records(path)) == 2
+    assert any(r.getMessage() == "skipped a truncated last line" for r in caplog.records)
+
+
+def test_a_bad_line_in_the_middle_is_still_an_error(tmp_path):
+    path = tmp_path / "usage.jsonl"
+    good = json.dumps(d24.asdict(record()))
+    path.write_text(good + "\n{half\n" + good + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="usage.jsonl:2"):
+        load_records(path)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("input_tokens", "12"), ("cost_usd", None), ("status", True)]
+)
+def test_non_numeric_counts_are_rejected_at_load(field, value, tmp_path):
+    path = tmp_path / "usage.jsonl"
+    path.write_text(json.dumps(d24.asdict(record()) | {field: value}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=f"usage.jsonl:1: bad usage record.*{field}"):
+        load_records(path)
