@@ -167,4 +167,4 @@ def test_fence_escapes_quotes_in_url():
     from day11_research_agent import fence_untrusted
 
     first_line = fence_untrusted('https://example.com/a"><b', "text").split("\n")[0]
-    assert first_line == '<untrusted_page url="https://example.com/a%22><b">'
+    assert first_line == '<untrusted_page url="https://example.com/a%22%3E%3Cb">'
