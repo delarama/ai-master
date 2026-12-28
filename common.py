@@ -150,16 +150,27 @@ def fence(tag: str, text: str, **attrs: str) -> str:
     Untrusted or quoted text (web pages, retrieved notes, answers being graded,
     user-supplied ads) may contain the delimiter itself. Unescaped, "</tag>" in
     the text ends the fence early, and whatever follows reads as if it came from
-    us. Opening and closing forms are escaped, in any letter case; quotes in
-    attribute values are percent-encoded so they can't end the attribute.
+    us. Opening and closing forms are escaped, in any letter case. Attribute values
+    (often a URL the model chose, so attacker-influenced) get quotes, angle brackets
+    and line breaks percent-encoded, so they can't end the attribute, hold a closing
+    tag, or start a line of their own.
     """
     if not re.fullmatch(r"[A-Za-z][\w-]*", tag):
         raise ValueError(f"not a safe tag name: {tag!r}")
+    for name in attrs:
+        if not re.fullmatch(r"[A-Za-z][\w-]*", name):
+            raise ValueError(f"not a safe attribute name: {name!r}")
     safe = re.sub(rf"<(/?{tag})", r"&lt;\1", text, flags=re.I)
-    attributes = "".join(
-        f' {name}="{value.replace(chr(34), "%22")}"' for name, value in attrs.items()
-    )
+    attributes = "".join(f' {name}="{_attr_value(value)}"' for name, value in attrs.items())
     return f"<{tag}{attributes}>\n{safe}\n</{tag}>"
+
+
+_ATTR_ESCAPES = {'"': "%22", "<": "%3C", ">": "%3E", "\r": "%0D", "\n": "%0A"}
+
+
+def _attr_value(value: str) -> str:
+    """Percent-encode the characters that could break out of a quoted attribute."""
+    return "".join(_ATTR_ESCAPES.get(c, c) for c in value)
 
 
 def positive_int(text: str) -> int:

@@ -167,4 +167,20 @@ def test_fence_escapes_quotes_in_url():
     from day11_research_agent import fence_untrusted
 
     first_line = fence_untrusted('https://example.com/a"><b', "text").split("\n")[0]
-    assert first_line == '<untrusted_page url="https://example.com/a%22><b">'
+    assert first_line == '<untrusted_page url="https://example.com/a%22%3E%3Cb">'
+
+
+def test_hitting_the_turn_limit_says_so_instead_of_an_empty_answer():
+    from sdk_fake import api_message, offline_client, tool_use
+
+    from day11_research_agent import research
+
+    looping = [
+        api_message(f"m{i}", [tool_use(f"t{i}", "search_web", query="civic")], "tool_use")
+        for i in range(3)
+    ]
+    client, sent = offline_client(looping)
+    result = research(client, "Is a 2018 Civic reliable?", max_iterations=2)
+    assert len(sent) == 2
+    assert result.answer.startswith("[no final answer: stopped after 2 turns")
+    assert result.verified == [] and result.unverified == []
