@@ -32,7 +32,7 @@ from pathlib import Path
 
 import anthropic
 
-from common import DEFAULT_MODEL, friendly_api_errors, make_client, positive_int
+from common import DEFAULT_MODEL, append_line, friendly_api_errors, make_client, positive_int
 from day19_regression_evals import PROMPTS, CaseResult, compare, load_cases, run_suite
 from pricing import format_usd
 
@@ -133,9 +133,8 @@ def load_log(path: Path = LOG) -> list[Entry]:
 
 def append_entry(entry: Entry, path: Path = LOG) -> None:
     """Append-only: past entries are the record, never rewritten."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as log:
-        log.write(json.dumps(asdict(entry), sort_keys=True) + "\n")
+    # append_line keeps a torn line from an earlier crash from swallowing this entry.
+    append_line(path, json.dumps(asdict(entry), sort_keys=True))
 
 
 @dataclass(frozen=True)

@@ -195,11 +195,9 @@ class JsonlSink:
         self._lock = threading.Lock()
 
     def __call__(self, record: UsageRecord) -> None:
-        line = json.dumps(asdict(record)) + "\n"
+        line = json.dumps(asdict(record))
         with self._lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as f:
-                f.write(line)
+            common.append_line(self.path, line)  # never glued onto a torn last line
 
 
 class Tracer:
@@ -296,7 +294,7 @@ def load_records(path: Path) -> list[UsageRecord]:
     once), so an older dashboard can still read a log written by newer code.
     Missing or malformed fields are still an error, with the line number."""
     known = {f.name for f in fields(UsageRecord)}
-    records, unknown = [], set()
+    records, unknown, torn = [], set(), 0
     with path.open(encoding="utf-8") as f:
         for lineno, line in enumerate(f, 1):
             if not line.strip():
@@ -306,12 +304,34 @@ def load_records(path: Path) -> list[UsageRecord]:
                 if not isinstance(row, dict):
                     raise TypeError("not a JSON object")
                 unknown |= row.keys() - known
-                records.append(UsageRecord(**{k: v for k, v in row.items() if k in known}))
-            except (ValueError, TypeError) as exc:
+                record = UsageRecord(**{k: v for k, v in row.items() if k in known})
+                _check_numbers(record)
+                records.append(record)
+            except json.JSONDecodeError:
+                # Not JSON at all: a torn write from a crash mid-append (common.append_line
+                # keeps it on its own line). Skip it rather than lose the whole dashboard.
+                torn += 1
+            except (ValueError, TypeError) as exc:  # valid JSON, wrong shape: real damage
                 raise ValueError(f"{path.name}:{lineno}: bad usage record ({exc})") from None
+    if torn:
+        log.warning("skipped torn log lines", extra={"lines": torn})
     if unknown:
         log.warning("ignored unknown usage fields", extra={"fields": sorted(unknown)})
     return records
+
+
+_NUMERIC_FIELDS = (
+    "status", "latency_ms", "input_tokens", "output_tokens",
+    "cache_write_tokens", "cache_read_tokens", "cost_usd",
+)  # fmt: skip
+
+
+def _check_numbers(record: UsageRecord) -> None:
+    """Dataclasses don't check types: a hand-edited "12" would load, then break the sums."""
+    for name in _NUMERIC_FIELDS:
+        value = getattr(record, name)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise TypeError(f"{name} must be a number, got {value!r}")
 
 
 def percentile(values: Sequence[float], p: float) -> float:

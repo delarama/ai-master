@@ -207,3 +207,11 @@ def test_fence_keeps_ordinary_attribute_values_unchanged():
 def test_fence_rejects_unsafe_attribute_names(name):
     with pytest.raises(ValueError, match="not a safe attribute name"):
         common.fence("source", "t", **{name: "v"})
+
+
+def test_append_line_starts_a_new_line_after_a_torn_one(tmp_path):
+    path = tmp_path / "logs" / "x.jsonl"
+    common.append_line(path, '{"a": 1}')  # creates the folder and file
+    path.write_text(path.read_text(encoding="utf-8") + '{"half', encoding="utf-8")
+    common.append_line(path, '{"b": 2}\n')  # a trailing newline isn't doubled
+    assert path.read_text(encoding="utf-8").splitlines() == ['{"a": 1}', '{"half', '{"b": 2}']

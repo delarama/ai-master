@@ -337,10 +337,10 @@ def test_jsonl_round_trip_and_concurrent_writes(tmp_path):
 
 def test_load_records_reports_the_bad_line(tmp_path):
     path = tmp_path / "usage.jsonl"
-    path.write_text(json.dumps(d24.asdict(record())) + "\n\n{not json\n")
+    path.write_text(json.dumps(d24.asdict(record())) + '\n\n{"ts": "x"}\n')  # missing fields
     with pytest.raises(ValueError, match="usage.jsonl:3"):
         load_records(path)
-    path.write_text('{"ts": "x"}\n')  # missing fields
+    path.write_text('{"ts": "x"}\n')
     with pytest.raises(ValueError, match="usage.jsonl:1"):
         load_records(path)
 
@@ -429,3 +429,31 @@ def test_report_reads_the_usage_log(tmp_path, monkeypatch, capsys):
     JsonlSink(d24.USAGE_LOG)(record(model=MODEL))
     d24.main(["--report"])
     assert MODEL in capsys.readouterr().out
+
+
+def test_torn_lines_are_skipped_not_fatal(tmp_path, caplog):
+    # A crash mid-append leaves half a line; keep every complete record around it.
+    path = tmp_path / "usage.jsonl"
+    good = json.dumps(d24.asdict(record()))
+    path.write_text(f"{good}\n{good[:40]}\n{good}\n{good[:25]}", encoding="utf-8")
+    assert len(load_records(path)) == 2
+    (warning,) = [r for r in caplog.records if r.getMessage() == "skipped torn log lines"]
+    assert warning.lines == 2
+
+
+def test_the_sink_never_glues_a_record_onto_a_torn_line(tmp_path):
+    path = tmp_path / "usage.jsonl"
+    good = json.dumps(d24.asdict(record()))
+    path.write_text(good + "\n" + good[:30], encoding="utf-8")  # crashed mid-write
+    d24.JsonlSink(path)(record())
+    assert len(load_records(path)) == 2  # the old record and the new one, both intact
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("input_tokens", "12"), ("cost_usd", None), ("status", True)]
+)
+def test_non_numeric_counts_are_rejected_at_load(field, value, tmp_path):
+    path = tmp_path / "usage.jsonl"
+    path.write_text(json.dumps(d24.asdict(record()) | {field: value}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=f"usage.jsonl:1: bad usage record.*{field}"):
+        load_records(path)
