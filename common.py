@@ -1,9 +1,11 @@
 """Shared setup used by the daily scripts."""
 
 import argparse
+import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Protocol
 
 import anthropic
@@ -171,6 +173,22 @@ _ATTR_ESCAPES = {'"': "%22", "<": "%3C", ">": "%3E", "\r": "%0D", "\n": "%0A"}
 def _attr_value(value: str) -> str:
     """Percent-encode the characters that could break out of a quoted attribute."""
     return "".join(_ATTR_ESCAPES.get(c, c) for c in value)
+
+
+def append_line(path: Path, line: str) -> None:
+    """Append one line to a log file, first ending a torn last line if a crash left one.
+
+    Without that, a half-written line from an earlier crash swallows this entry too:
+    the two run together into one unreadable line and a good record is lost.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torn = False
+    if path.exists() and path.stat().st_size:
+        with path.open("rb") as f:
+            f.seek(-1, os.SEEK_END)
+            torn = f.read(1) != b"\n"
+    with path.open("a", encoding="utf-8") as f:
+        f.write(("\n" if torn else "") + line.rstrip("\n") + "\n")
 
 
 def positive_int(text: str) -> int:

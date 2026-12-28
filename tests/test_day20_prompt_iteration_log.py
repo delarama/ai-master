@@ -229,3 +229,14 @@ def test_a_model_change_marks_the_runs_as_not_comparable():
     assert not change(before, after).same_model and change(before, entry(2, a=3)).same_model
     row = render([before, after]).splitlines()[3]
     assert f"model changed from {before.model}: not comparable" in row
+
+
+def test_a_torn_line_does_not_swallow_the_next_entry(tmp_path):
+    path = tmp_path / "log.jsonl"
+    append_entry(entry(run=1, a=3), path)
+    path.write_text(path.read_text(encoding="utf-8") + '{"run": 2, "wh', encoding="utf-8")
+    append_entry(entry(run=3, a=2), path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3 and json.loads(lines[2])["run"] == 3  # the new entry is intact
+    with pytest.raises(ValueError, match="log.jsonl:2"):  # strict: the record names the line
+        load_log(path)

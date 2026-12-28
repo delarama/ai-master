@@ -195,11 +195,9 @@ class JsonlSink:
         self._lock = threading.Lock()
 
     def __call__(self, record: UsageRecord) -> None:
-        line = json.dumps(asdict(record)) + "\n"
+        line = json.dumps(asdict(record))
         with self._lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as f:
-                f.write(line)
+            common.append_line(self.path, line)  # never glued onto a torn last line
 
 
 class Tracer:
@@ -296,7 +294,7 @@ def load_records(path: Path) -> list[UsageRecord]:
     once), so an older dashboard can still read a log written by newer code.
     Missing or malformed fields are still an error, with the line number."""
     known = {f.name for f in fields(UsageRecord)}
-    records, unknown = [], set()
+    records, unknown, torn = [], set(), 0
     with path.open(encoding="utf-8") as f:
         for lineno, line in enumerate(f, 1):
             if not line.strip():
@@ -309,13 +307,14 @@ def load_records(path: Path) -> list[UsageRecord]:
                 record = UsageRecord(**{k: v for k, v in row.items() if k in known})
                 _check_numbers(record)
                 records.append(record)
-            except (ValueError, TypeError) as exc:
-                if not line.endswith("\n"):
-                    # The log is appended one line per call, so a crash mid-write leaves a
-                    # cut-off last line. Skip it rather than lose the whole dashboard.
-                    log.warning("skipped a truncated last line", extra={"line": lineno})
-                    continue
+            except json.JSONDecodeError:
+                # Not JSON at all: a torn write from a crash mid-append (common.append_line
+                # keeps it on its own line). Skip it rather than lose the whole dashboard.
+                torn += 1
+            except (ValueError, TypeError) as exc:  # valid JSON, wrong shape: real damage
                 raise ValueError(f"{path.name}:{lineno}: bad usage record ({exc})") from None
+    if torn:
+        log.warning("skipped torn log lines", extra={"lines": torn})
     if unknown:
         log.warning("ignored unknown usage fields", extra={"fields": sorted(unknown)})
     return records

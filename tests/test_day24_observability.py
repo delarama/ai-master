@@ -337,10 +337,10 @@ def test_jsonl_round_trip_and_concurrent_writes(tmp_path):
 
 def test_load_records_reports_the_bad_line(tmp_path):
     path = tmp_path / "usage.jsonl"
-    path.write_text(json.dumps(d24.asdict(record())) + "\n\n{not json\n")
+    path.write_text(json.dumps(d24.asdict(record())) + '\n\n{"ts": "x"}\n')  # missing fields
     with pytest.raises(ValueError, match="usage.jsonl:3"):
         load_records(path)
-    path.write_text('{"ts": "x"}\n')  # missing fields
+    path.write_text('{"ts": "x"}\n')
     with pytest.raises(ValueError, match="usage.jsonl:1"):
         load_records(path)
 
@@ -431,21 +431,22 @@ def test_report_reads_the_usage_log(tmp_path, monkeypatch, capsys):
     assert MODEL in capsys.readouterr().out
 
 
-def test_a_truncated_last_line_is_skipped_not_fatal(tmp_path, caplog):
-    # A crash mid-append leaves half a line at the end: keep every complete record.
+def test_torn_lines_are_skipped_not_fatal(tmp_path, caplog):
+    # A crash mid-append leaves half a line; keep every complete record around it.
     path = tmp_path / "usage.jsonl"
     good = json.dumps(d24.asdict(record()))
-    path.write_text(good + "\n" + good + "\n" + good[: len(good) // 2], encoding="utf-8")
+    path.write_text(f"{good}\n{good[:40]}\n{good}\n{good[:25]}", encoding="utf-8")
     assert len(load_records(path)) == 2
-    assert any(r.getMessage() == "skipped a truncated last line" for r in caplog.records)
+    (warning,) = [r for r in caplog.records if r.getMessage() == "skipped torn log lines"]
+    assert warning.lines == 2
 
 
-def test_a_bad_line_in_the_middle_is_still_an_error(tmp_path):
+def test_the_sink_never_glues_a_record_onto_a_torn_line(tmp_path):
     path = tmp_path / "usage.jsonl"
     good = json.dumps(d24.asdict(record()))
-    path.write_text(good + "\n{half\n" + good + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="usage.jsonl:2"):
-        load_records(path)
+    path.write_text(good + "\n" + good[:30], encoding="utf-8")  # crashed mid-write
+    d24.JsonlSink(path)(record())
+    assert len(load_records(path)) == 2  # the old record and the new one, both intact
 
 
 @pytest.mark.parametrize(
