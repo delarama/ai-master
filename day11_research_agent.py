@@ -28,10 +28,10 @@ from common import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
     fence,
-    final_answer,
     friendly_api_errors,
     make_client,
 )
+from day10_tool_runner import runner_answer
 
 QUESTION = (
     "I'm considering buying a used 2018 Honda Civic. What are its most common "
@@ -180,7 +180,7 @@ def research(
         max_iterations=max_iterations,
         messages=[{"role": "user", "content": question}],
     )
-    answer = final_answer(runner.until_done())
+    answer = runner_answer(runner.until_done(), max_iterations)  # honest at the turn limit
     verified, unverified = check_citations(answer, state.fetched)
     return ResearchResult(answer, state, verified, unverified)
 
