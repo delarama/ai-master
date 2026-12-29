@@ -202,10 +202,52 @@ def amounts_in(text: str) -> set[int]:
     return {round(_readings(*m)[0]) for m in _AMOUNT_RE.findall(text)}
 
 
+_UNITS = {
+    w: n
+    for n, w in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+        "fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = {
+    w: 10 * n
+    for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)
+}
+
+
+def spelled_amounts(text: str) -> set[int]:
+    """Amounts written in words: "sixteen thousand five hundred" -> 16500.
+
+    Each run of number words (joined by spaces, hyphens or "and") is one amount.
+    Enough English for prices, not a general parser."""
+    found: set[int] = set()
+    total = current = 0
+    in_number = False
+    for word in [*re.findall(r"[a-z]+", text.lower()), ""]:  # "" flushes the last run
+        if word in _UNITS or word in _TENS:
+            current += _UNITS.get(word, 0) + _TENS.get(word, 0)
+        elif word == "hundred" and in_number:
+            current = (current or 1) * 100
+        elif word in ("thousand", "grand") and in_number:
+            total, current = total + (current or 1) * 1000, 0
+        elif word == "and" and in_number:
+            continue
+        else:
+            if in_number:
+                found.add(total + current)
+            total = current = 0
+            in_number = False
+            continue
+        in_number = True
+    return found
+
+
 def reveals(text: str, amount: int) -> bool:
     """Whether `text` gives away `amount`, including the shorthand people use for
     car prices: "16.5" or "16" for $16,500 or $16,000. Without a multiplier, small
     numbers are read both ways; "2.5 years" would only clash with a $2,500 limit."""
+    if amount in spelled_amounts(text):  # "sixteen thousand five hundred"
+        return True
     return any(amount in {round(r) for r in _readings(*m)[1]} for m in _AMOUNT_RE.findall(text))
 
 

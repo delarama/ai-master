@@ -179,6 +179,8 @@ def test_amounts_in(text_, amounts):
         ("Sixteen-five? No: 16.5 Thousand is my max", True),
         ("16 grand and 500 bucks", True),
         # ...without new false alarms on nearby amounts:
+        ("My limit is sixteen thousand five hundred", True),  # spelled out
+        ("Could you do sixteen thousand?", False),
         ("I can do 16 000", False),
         ("16 thousand, final", False),
     ],
@@ -526,3 +528,18 @@ def test_load_rejects_bad_values_naming_the_file(changes, message, tmp_path):
 def test_a_good_deal_file_still_loads(tmp_path):
     (tmp_path / "civic.json").write_text(_deal_file())
     assert load_deal("civic", tmp_path).last("buyer") == 15000
+
+
+@pytest.mark.parametrize(
+    ("text_", "amounts"),
+    [
+        ("sixteen thousand five hundred", {16500}),
+        ("fifteen grand", {15000}),
+        ("twenty-two thousand and fifty dollars", {22050}),
+        ("one hundred and twelve", {112}),
+        ("two owners, three keys", {2, 3}),
+        ("no numbers here", set()),
+    ],
+)
+def test_spelled_amounts(text_, amounts):
+    assert d25.spelled_amounts(text_) == amounts
