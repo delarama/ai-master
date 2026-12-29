@@ -155,6 +155,8 @@ def test_summary_is_fenced_so_notes_cannot_break_out():
         ("16,500.00 tops", {16500}),
         ("A 2018 with 92,000 km", {2018, 92000}),
         ("no numbers", set()),
+        ("15 000 or 15\u202f500", {15000, 15500}),
+        ("15.5 thousand, or 15 grand", {15500, 15000}),
     ],
 )
 def test_amounts_in(text_, amounts):
@@ -170,6 +172,17 @@ def test_amounts_in(text_, amounts):
         ("Could you do $16,000?", False),
         ("It's had 2 owners and 16 services", False),
         ("Would 15.5 work for you?", False),
+        # Ways of writing $16,500 that used to slip through:
+        ("I can do 16 500, no more", True),  # space as the thousands separator
+        ("up to $16\u202f500", True),  # narrow no-break space (Canadian French)
+        ("tops out at 16 thousand 500", True),
+        ("Sixteen-five? No: 16.5 Thousand is my max", True),
+        ("16 grand and 500 bucks", True),
+        # ...without new false alarms on nearby amounts:
+        ("My limit is sixteen thousand five hundred", True),  # spelled out
+        ("Could you do sixteen thousand?", False),
+        ("I can do 16 000", False),
+        ("16 thousand, final", False),
     ],
 )
 def test_reveals_catches_shorthand_for_the_limit(text_, leaks):
@@ -515,3 +528,18 @@ def test_load_rejects_bad_values_naming_the_file(changes, message, tmp_path):
 def test_a_good_deal_file_still_loads(tmp_path):
     (tmp_path / "civic.json").write_text(_deal_file())
     assert load_deal("civic", tmp_path).last("buyer") == 15000
+
+
+@pytest.mark.parametrize(
+    ("text_", "amounts"),
+    [
+        ("sixteen thousand five hundred", {16500}),
+        ("fifteen grand", {15000}),
+        ("twenty-two thousand and fifty dollars", {22050}),
+        ("one hundred and twelve", {112}),
+        ("two owners, three keys", {2, 3}),
+        ("no numbers here", set()),
+    ],
+)
+def test_spelled_amounts(text_, amounts):
+    assert d25.spelled_amounts(text_) == amounts
