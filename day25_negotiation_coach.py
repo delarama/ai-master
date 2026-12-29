@@ -175,28 +175,38 @@ def _is_amount(value: object) -> bool:
 
 # --- guardrails -----------------------------------------------------------------------
 
-_AMOUNT_RE = re.compile(r"\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*([kK])?\b")
+# Thousands may be grouped with commas or spaces ("16,500", "16 500", and the narrow
+# no-break space common in Canadian French), and "k", "thousand" or "grand" multiply.
+# "16 thousand 500" adds its tail. Over-matching here only rejects advice (safe);
+# under-matching would leak the walk-away price to the seller.
+_GROUP = "[, \u00a0\u202f]"
+_AMOUNT_RE = re.compile(
+    rf"\$?\s*(\d{{1,3}}(?:{_GROUP}\d{{3}})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"\s*(k|thousand|grand)?\b(?:\s+(?:and\s+)?(\d{1,3})\b)?",
+    re.IGNORECASE,
+)
+
+
+def _readings(number: str, multiplier: str, tail: str) -> tuple[float, set[float]]:
+    """(the literal amount, every amount the phrase could mean)."""
+    value = float(re.sub(_GROUP, "", number))
+    if multiplier:
+        base = value * 1000
+        return base, {base, base + float(tail)} if tail else {base}
+    # No multiplier: car-price shorthand reads "16.5" as 16,500 too.
+    return value, {value, value * 1000 if value < 1000 else value}
 
 
 def amounts_in(text: str) -> set[int]:
-    """Dollar-ish amounts mentioned in text: "$15,000", "15000", "15k", "15.5k"."""
-    found = set()
-    for number, k in _AMOUNT_RE.findall(text):
-        value = float(number.replace(",", ""))
-        found.add(round(value * 1000 if k else value))
-    return found
+    """Dollar-ish amounts mentioned in text: "$15,000", "15 000", "15k", "15.5 thousand"."""
+    return {round(_readings(*m)[0]) for m in _AMOUNT_RE.findall(text)}
 
 
 def reveals(text: str, amount: int) -> bool:
     """Whether `text` gives away `amount`, including the shorthand people use for
-    car prices: "16.5" or "16" for $16,500 or $16,000. Without a "k", small numbers
-    are read both ways; "2.5 years" would only clash with a $2,500 limit."""
-    for number, k in _AMOUNT_RE.findall(text):
-        value = float(number.replace(",", ""))
-        readings = {value * 1000} if k else {value, value * 1000 if value < 1000 else value}
-        if amount in {round(r) for r in readings}:
-            return True
-    return False
+    car prices: "16.5" or "16" for $16,500 or $16,000. Without a multiplier, small
+    numbers are read both ways; "2.5 years" would only clash with a $2,500 limit."""
+    return any(amount in {round(r) for r in _readings(*m)[1]} for m in _AMOUNT_RE.findall(text))
 
 
 @dataclass(frozen=True)
