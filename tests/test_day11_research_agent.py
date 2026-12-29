@@ -90,6 +90,20 @@ def test_unknown_page_is_a_404():
         tools_by_name(ResearchState())["fetch_page"].call({"url": "https://example.com/nope"})
 
 
+def test_failed_fetches_use_up_budget_but_are_not_sources():
+    state = ResearchState(max_fetches=2)
+    fetch = tools_by_name(state)["fetch_page"]
+    for _ in range(3):  # retrying the same bad URL costs once
+        with pytest.raises(ValueError, match="404"):
+            fetch.call({"url": "https://example.com/guess-1"})
+    with pytest.raises(ValueError, match="404"):
+        fetch.call({"url": "https://example.com/guess-2"})
+    with pytest.raises(ValueError, match="fetch budget"):  # no endless URL guessing
+        fetch.call({"url": AC})
+    assert state.fetched == [] and len(state.failed) == 2
+    assert check_citations("[https://example.com/guess-1]", state.fetched)[0] == []
+
+
 def test_check_citations_separates_read_from_unread_and_dedupes():
     answer = f"A [{AC}]. B [{RELIABILITY}]. Again [{AC}]."
     assert check_citations(answer, [AC]) == ([AC], [RELIABILITY])

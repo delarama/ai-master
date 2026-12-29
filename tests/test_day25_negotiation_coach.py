@@ -157,6 +157,7 @@ def test_summary_is_fenced_so_notes_cannot_break_out():
         ("no numbers", set()),
         ("15 000 or 15\u202f500", {15000, 15500}),
         ("15.5 thousand, or 15 grand", {15500, 15000}),
+        ("15 and a half k", {15500}),
     ],
 )
 def test_amounts_in(text_, amounts):
@@ -181,6 +182,14 @@ def test_amounts_in(text_, amounts):
         # ...without new false alarms on nearby amounts:
         ("My limit is sixteen thousand five hundred", True),  # spelled out
         ("Could you do sixteen thousand?", False),
+        # Halves and spoken shorthand, once a known gap:
+        ("sixteen and a half grand, tops", True),
+        ("I can stretch to sixteen and a half", True),
+        ("16 and a half k is my ceiling", True),
+        ("16\u00bd is the most I'd pay", True),
+        ("I'd go sixteen-five, no higher", True),
+        ("Would fifteen-five work?", False),
+        ("fifteen and a half thousand?", False),
         ("I can do 16 000", False),
         ("16 thousand, final", False),
     ],
@@ -539,6 +548,9 @@ def test_a_good_deal_file_still_loads(tmp_path):
         ("one hundred and twelve", {112}),
         ("two owners, three keys", {2, 3}),
         ("no numbers here", set()),
+        ("sixteen and a half thousand", {16500}),
+        ("sixteen five", {16, 5}),  # not 21: "five" can't extend "sixteen"
+        ("twenty five", {25}),
     ],
 )
 def test_spelled_amounts(text_, amounts):

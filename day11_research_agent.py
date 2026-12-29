@@ -103,6 +103,9 @@ class ResearchState:
     max_fetches: int = 4
     searches: list[str] = field(default_factory=list)
     fetched: list[str] = field(default_factory=list)
+    # URLs that failed: they use up fetch budget (or a model guessing URLs never stops)
+    # but stay out of `fetched`, so a citation to one is still unverified.
+    failed: list[str] = field(default_factory=list)
 
 
 def make_tools(state: ResearchState) -> list[BetaFunctionTool[Any]]:
@@ -136,10 +139,13 @@ def make_tools(state: ResearchState) -> list[BetaFunctionTool[Any]]:
         page = PAGES.get(url)
         if page is not None and url in state.fetched:  # re-reading is free and not a new source
             return fence_untrusted(url, page["text"])
-        if len(state.fetched) >= state.max_fetches:
+        if page is None and url in state.failed:  # asking again tells it nothing new
+            raise ValueError(f"could not fetch {url} (404); it was already tried")
+        if len(state.fetched) + len(state.failed) >= state.max_fetches:
             raise ValueError("fetch budget used up; answer with what you have")
         if page is None:
-            raise ValueError(f"could not fetch {url} (404)")
+            state.failed.append(url)
+            raise ValueError(f"could not fetch {url} (404); use a URL from search_web")
         state.fetched.append(url)
         # Fence the page so its text can't pass as instructions from us.
         return fence_untrusted(url, page["text"])
