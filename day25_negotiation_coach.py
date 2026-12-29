@@ -199,6 +199,7 @@ def _readings(number: str, multiplier: str, tail: str) -> tuple[float, set[float
 
 def amounts_in(text: str) -> set[int]:
     """Dollar-ish amounts mentioned in text: "$15,000", "15 000", "15k", "15.5 thousand"."""
+    text = _halves_as_decimals(text)
     return {round(_readings(*m)[0]) for m in _AMOUNT_RE.findall(text)}
 
 
@@ -215,39 +216,76 @@ _TENS = {
 }
 
 
-def spelled_amounts(text: str) -> set[int]:
+def _combines(current: float, word: str) -> bool:
+    """Whether `word` extends the number so far: "twenty" + "five", not "sixteen" + "five"."""
+    if word in _TENS:
+        return current % 100 == 0
+    rest = current % 100
+    return rest == 0 or (rest >= 20 and rest % 10 == 0)
+
+
+def spelled_amounts(text: str) -> set[float]:
     """Amounts written in words: "sixteen thousand five hundred" -> 16500.
 
-    Each run of number words (joined by spaces, hyphens or "and") is one amount.
+    Each run of number words (joined by spaces, hyphens, "and" or "and a half") is
+    one amount; a word that can't extend the run ("sixteen five") starts a new one.
     Enough English for prices, not a general parser."""
-    found: set[int] = set()
-    total = current = 0
+    found: set[float] = set()
+    total = current = 0.0
     in_number = False
     for word in [*re.findall(r"[a-z]+", text.lower()), ""]:  # "" flushes the last run
+        if (word in _UNITS or word in _TENS) and in_number and not _combines(current, word):
+            found.add(total + current)
+            total = current = 0.0
         if word in _UNITS or word in _TENS:
             current += _UNITS.get(word, 0) + _TENS.get(word, 0)
         elif word == "hundred" and in_number:
             current = (current or 1) * 100
         elif word in ("thousand", "grand") and in_number:
-            total, current = total + (current or 1) * 1000, 0
-        elif word == "and" and in_number:
+            total, current = total + (current or 1) * 1000, 0.0
+        elif word == "half" and in_number:
+            current += 0.5  # "sixteen and a half (thousand)"
+        elif word in ("and", "a") and in_number:
             continue
         else:
             if in_number:
                 found.add(total + current)
-            total = current = 0
+            total = current = 0.0
             in_number = False
             continue
         in_number = True
     return found
 
 
+# "sixteen-five" or "sixteen five": car-price talk for $16,500.
+_SPOKEN_SHORTHAND = re.compile(
+    r"\b("
+    + "|".join(list(_UNITS)[10:] + list(_TENS))
+    + r")[\s-]+("
+    + "|".join(list(_UNITS)[1:10])
+    + r")\b",
+    re.IGNORECASE,
+)
+
+
+def _halves_as_decimals(text: str) -> str:
+    """ "16 and a half k" -> "16.5 k", "16½" -> "16.5", so the digit parser reads them."""
+    text = re.sub(r"(\d+)\s*\u00bd", r"\1.5", text)
+    return re.sub(r"(\d+)\s+and\s+a\s+half\b", r"\1.5", text, flags=re.IGNORECASE)
+
+
 def reveals(text: str, amount: int) -> bool:
     """Whether `text` gives away `amount`, including the shorthand people use for
     car prices: "16.5" or "16" for $16,500 or $16,000. Without a multiplier, small
     numbers are read both ways; "2.5 years" would only clash with a $2,500 limit."""
-    if amount in spelled_amounts(text):  # "sixteen thousand five hundred"
-        return True
+    text = _halves_as_decimals(text)
+    for value in spelled_amounts(text):  # "sixteen thousand five hundred", "sixteen and a half"
+        if amount in {round(value), round(value * 1000) if value < 1000 else None}:
+            return True
+    for tens, unit in _SPOKEN_SHORTHAND.findall(text):
+        whole = _UNITS.get(tens.lower(), 0) + _TENS.get(tens.lower(), 0)
+        if amount == whole * 1000 + _UNITS[unit.lower()] * 100:
+            return True
     return any(amount in {round(r) for r in _readings(*m)[1]} for m in _AMOUNT_RE.findall(text))
 
 
