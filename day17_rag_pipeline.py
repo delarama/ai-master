@@ -38,6 +38,7 @@ from common import (
     friendly_api_errors,
     make_client,
     parsed_or_raise,
+    require_text,
 )
 from day15_keyword_retrieval import BM25Index, Chunk, build_context, fit_budget
 from day16_chunking import by_headings_with_context, chunk_corpus, load_documents
@@ -182,8 +183,7 @@ class RagPipeline:
         return cls(BM25Index(chunks), client, expand, k)
 
     def ask(self, question: str) -> RagResult:
-        if not question.strip():  # query expansion would pay to rewrite nothing
-            raise ValueError("question is empty")
+        require_text(question, "question")  # query expansion would pay to rewrite nothing
         queries = expand_query(self.client, question) if self.expand else [question]
         retrieved = retrieve(self.index, queries, k=self.k)
         if not retrieved:  # don't pay for a generation that can only say "no idea"
