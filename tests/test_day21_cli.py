@@ -325,3 +325,12 @@ def test_ask_json_cost_includes_cache_reads():
     data = json.loads(run(["ask", "--json", "hi"], client)[1])
     assert data["usage"]["cache_read_tokens"] == 100_000
     assert data["cost_usd"] == pytest.approx((10 * 2 + 100_000 * 0.10) / 1_000_000)
+
+
+def test_a_blank_notes_question_is_a_usage_error_before_any_call():
+    def factory():
+        raise AssertionError("no client should be made")
+
+    out, err = io.StringIO(), io.StringIO()
+    code = main(["notes", "  ", ""], factory, io.StringIO(), out, err)
+    assert code == EXIT_USAGE and "question is empty" in err.getvalue()

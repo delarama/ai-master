@@ -206,8 +206,11 @@ def cmd_notes(
 ) -> int:
     from day17_rag_pipeline import RagPipeline
 
+    question = " ".join(args.question).strip()
+    if not question:  # `ai notes ""`: refuse before indexing the notes or paying for expansion
+        raise UsageError("the question is empty")
     pipeline = RagPipeline.from_notes(client_factory(), expand=not args.no_expand, k=args.k)
-    result = pipeline.ask(" ".join(args.question))
+    result = pipeline.ask(question)
     if args.json:
         payload = {
             "answer": result.text,
