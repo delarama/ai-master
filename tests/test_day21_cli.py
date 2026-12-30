@@ -143,6 +143,37 @@ def test_ask_streams_text_as_it_arrives():
     client.messages.create.assert_not_called()
 
 
+@pytest.mark.parametrize("as_json", [False, True])
+def test_a_large_max_tokens_streams_quietly_instead_of_crashing(as_json):
+    # The SDK raises ValueError for non-streaming requests above ~21K max_tokens.
+    from day21_cli import NONSTREAMING_MAX_TOKENS
+
+    client = fake_client()
+    client.messages.create.side_effect = ValueError("Streaming is required")
+    stream = MagicMock()
+    stream.get_final_message.return_value = message("Long answer.")
+    client.messages.stream.return_value.__enter__.return_value = stream
+    argv = ["ask", "--max-tokens", str(NONSTREAMING_MAX_TOKENS + 1), "hi"]
+    code, out, _ = run(argv + (["--json"] if as_json else []), client)
+    assert code == EXIT_OK
+    assert (json.loads(out)["text"] if as_json else out) == (
+        "Long answer." if as_json else "Long answer.\n"
+    )
+    client.messages.create.assert_not_called()
+    stream.text_stream.__iter__.assert_not_called()  # nothing printed as it arrived
+
+
+def test_the_streaming_threshold_matches_the_sdk():
+    import anthropic as sdk
+
+    from day21_cli import NONSTREAMING_MAX_TOKENS
+
+    client = sdk.Anthropic(api_key="x")
+    client._calculate_nonstreaming_timeout(NONSTREAMING_MAX_TOKENS, None)  # allowed
+    with pytest.raises(ValueError, match="Streaming is required"):
+        client._calculate_nonstreaming_timeout(NONSTREAMING_MAX_TOKENS + 1, None)
+
+
 @pytest.mark.parametrize(
     ("stop_reason", "warning"), [("max_tokens", "cut off"), ("refusal", "declined")]
 )
