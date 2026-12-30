@@ -182,3 +182,16 @@ def test_split_citations_lists_a_repeated_source_once():
     cited = [CORPUS[0].source, "notes/x.md", CORPUS[0].source, "notes/x.md"]
     answer = RagAnswer(answerable=True, answer="...", sources=cited)
     assert split_citations(answer, CORPUS) == ([CORPUS[0].source], ["notes/x.md"])
+
+
+def test_a_blank_question_is_refused_before_any_call():
+    from sdk_fake import fake_client
+
+    from day17_rag_pipeline import RagPipeline
+
+    client = fake_client()
+    pipeline = RagPipeline(index=None, client=client, expand=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="question is empty"):
+        pipeline.ask(" \n ")
+    client.messages.parse.assert_not_called()
+    client.messages.create.assert_not_called()

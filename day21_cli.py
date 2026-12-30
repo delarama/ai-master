@@ -125,6 +125,12 @@ def as_json(message: Any, model: str) -> dict[str, Any]:
     }
 
 
+# The SDK refuses a non-streaming request it expects to take over 10 minutes: past
+# 128,000 * 600 / 3600 max_tokens. --json and plain output still need a whole message,
+# so above this the CLI streams quietly and keeps only the final message.
+NONSTREAMING_MAX_TOKENS = 21_333
+
+
 def finished(stop_reason: str | None) -> bool:
     return stop_reason in ("end_turn", "stop_sequence")
 
@@ -149,7 +155,11 @@ def cmd_ask(
             message = stream.get_final_message()
         out.write("\n")
     else:
-        message = client.messages.create(**request)
+        if request["max_tokens"] > NONSTREAMING_MAX_TOKENS:  # create() would raise
+            with client.messages.stream(**request) as stream:
+                message = stream.get_final_message()
+        else:
+            message = client.messages.create(**request)
         if args.json:
             print(json.dumps(as_json(message, args.model), indent=2), file=out)
         else:
@@ -196,8 +206,11 @@ def cmd_notes(
 ) -> int:
     from day17_rag_pipeline import RagPipeline
 
+    question = " ".join(args.question).strip()
+    if not question:  # `ai notes ""`: refuse before indexing the notes or paying for expansion
+        raise UsageError("the question is empty")
     pipeline = RagPipeline.from_notes(client_factory(), expand=not args.no_expand, k=args.k)
-    result = pipeline.ask(" ".join(args.question))
+    result = pipeline.ask(question)
     if args.json:
         payload = {
             "answer": result.text,
