@@ -72,3 +72,15 @@ def test_check_listing_reports_a_missing_price_or_year_instead_of_crashing():
     vague = GOOD.model_copy(update={"year": None, "price_usd": None})
     problems = check_listing(vague, today=date(2026, 11, 28))
     assert problems == ["no model year stated", "no asking price stated"]
+
+
+def test_a_blank_ad_is_refused_before_any_call():
+    from sdk_fake import fake_client
+
+    from day06_structured_output import extract_listing
+
+    client = fake_client()
+    with pytest.raises(ValueError, match="empty"):
+        extract_listing(client, "  \n ")
+    client.messages.parse.assert_not_called()
+    client.messages.create.assert_not_called()

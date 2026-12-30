@@ -215,3 +215,9 @@ def test_append_line_starts_a_new_line_after_a_torn_one(tmp_path):
     path.write_text(path.read_text(encoding="utf-8") + '{"half', encoding="utf-8")
     common.append_line(path, '{"b": 2}\n')  # a trailing newline isn't doubled
     assert path.read_text(encoding="utf-8").splitlines() == ['{"a": 1}', '{"half', '{"b": 2}']
+
+
+def test_require_text_refuses_blank_input():
+    assert common.require_text(" hi ", "x") == " hi "  # returned unchanged
+    with pytest.raises(ValueError, match="ad is empty"):
+        common.require_text(" \n\t", "ad")

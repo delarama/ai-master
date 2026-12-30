@@ -291,3 +291,15 @@ def test_many_small_calls_are_not_priced_as_one_huge_prompt(monkeypatch):
     client.messages.create.return_value = reply
     result = run_case(client, "s", CASE, samples=60)
     assert result.cost_usd == pytest.approx(60 * 2000 * 0.10 / 1_000_000)  # the low tier
+
+
+def test_a_blank_ad_is_refused_before_any_call():
+    from sdk_fake import fake_client
+
+    from day19_regression_evals import summarise_reply
+
+    client = fake_client()
+    with pytest.raises(ValueError, match="empty"):
+        summarise_reply(client, "Summarise.", "   ")
+    client.messages.parse.assert_not_called()
+    client.messages.create.assert_not_called()

@@ -21,6 +21,7 @@ from common import (
     friendly_api_errors,
     make_client,
     parsed_or_raise,
+    require_text,
 )
 
 SAMPLE_AD = """
@@ -53,6 +54,7 @@ EXTRACT_SYSTEM = (
 
 def extract_listing(client: anthropic.Anthropic, ad_text: str) -> CarListing:
     """Ask Claude to fill a CarListing from `ad_text`; the SDK validates and parses it."""
+    require_text(ad_text, "ad text")  # fenced, a blank ad would still be a billed call
     response = client.messages.parse(
         model=DEFAULT_MODEL,
         max_tokens=DEFAULT_MAX_TOKENS,

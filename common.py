@@ -175,6 +175,17 @@ def _attr_value(value: str) -> str:
     return "".join(_ATTR_ESCAPES.get(c, c) for c in value)
 
 
+def require_text(text: str, what: str) -> str:
+    """`text`, or ValueError if it's blank.
+
+    A blank message sent as-is is a free 400 from the API. Wrapped in a template or
+    fence() it looks like a real request, so it's billed for nothing: check first.
+    """
+    if not text.strip():
+        raise ValueError(f"{what} is empty")
+    return text
+
+
 def append_line(path: Path, line: str) -> None:
     """Append one line to a log file, first ending a torn last line if a crash left one.
 

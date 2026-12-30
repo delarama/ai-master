@@ -37,6 +37,7 @@ from common import (
     friendly_api_errors,
     make_client,
     positive_int,
+    require_text,
     response_text,
 )
 from pricing import usage_cost
@@ -126,6 +127,7 @@ def load_cases(path: Path = DATASET) -> list[Case]:
 
 def summary_request(system: str, ad: str) -> dict[str, Any]:
     """Keyword arguments for one summary call, shared by `create` and `stream` (Day 23)."""
+    require_text(ad, "ad")  # fenced, a blank ad would still be a billed call
     return {
         "model": DEFAULT_MODEL,
         "max_tokens": 1000,
