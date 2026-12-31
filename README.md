@@ -33,10 +33,16 @@ Every script also runs as a test without a key: `make check` drives each demo ag
 ## Development
 ```bash
 make install   # runtime + dev dependencies
-make check     # ruff lint + mypy type check + pytest with coverage (no API key needed)
+make check     # ruff lint + format check, mypy, pytest with a 95% coverage floor (no API key needed)
 make push      # run make check, then push only if it passed
 ```
-Shared setup lives in [`common.py`](common.py) and all model prices in [`pricing.py`](pricing.py). Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint, type checks and tests on every pull request.
+Shared setup lives in [`common.py`](common.py) and all model prices in [`pricing.py`](pricing.py). Before writing a new script, check `common.py` for:
+- `make_client()` and `friendly_api_errors()`: a client from any SDK credential, and readable errors instead of tracebacks.
+- `final_answer()` and `stop_warning()`: the reply's text, flagged when it was cut off or refused.
+- `parsed_or_raise()`: structured output, or a clear error when nothing was parsed.
+- `fence()`: wrap untrusted text in tags it can't close.
+- `require_text()`: refuse blank input before it's wrapped in a prompt and billed.
+- `append_line()`: append to a JSONL log without gluing onto a line a crash cut off. Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint, type checks and tests on every pull request.
 
 Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 
