@@ -138,12 +138,11 @@ def check_caching(usages: list[Any]) -> str | None:
             "Nothing was cached: is the prefix under the model's minimum "
             "(512 tokens on current models, up to 4096 on some older ones)?"
         )
-    if not any(u.cache_read_input_tokens for u in usages[1:]):
-        return (
-            "The cache was written but never read: something in the prefix changes "
-            "between requests (a timestamp, a random ID, reordered tools?)."
-        )
-    return None
+    # Written, but no request ever read it back.
+    return (
+        "The cache was written but never read: something in the prefix changes "
+        "between requests (a timestamp, a random ID, reordered tools?)."
+    )
 
 
 if __name__ == "__main__":
