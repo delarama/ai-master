@@ -112,6 +112,17 @@ def test_ask_rolls_back_turn_when_reply_is_empty():
     assert [m["role"] for m in convo.messages] == ["user", "assistant"]
 
 
+def test_a_whitespace_only_reply_is_rolled_back_too():
+    # The API rejects an assistant message that is only whitespace, so storing one
+    # would break every later request in the chat.
+    client = fake_client()
+    client.messages.create.side_effect = [_reply("\n  \n"), _reply("Sure.")]
+    convo = Conversation(system="s")
+    assert "no reply" in ask(client, convo, "hello?")
+    assert convo.messages == []
+    assert ask(client, convo, "$16,000?") == "Sure."
+
+
 def test_a_failed_call_leaves_the_conversation_usable():
     import anthropic
     import httpx2

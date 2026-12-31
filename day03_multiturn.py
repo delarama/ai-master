@@ -77,9 +77,10 @@ def ask(client: anthropic.Anthropic, convo: Conversation, text: str) -> str:
         convo.drop_pending_user()
         raise
     reply = response_text(response)
-    if not reply:
+    if not reply.strip():
         # A refusal, or max_tokens hit before any text, gives no reply to store. An empty
-        # assistant message would make every later request invalid, so roll the turn back.
+        # (or whitespace-only: the API rejects that too) assistant message would make every
+        # later request invalid, so roll the turn back.
         convo.drop_pending_user()
         return f"[no reply: stop_reason={response.stop_reason}; try rephrasing]"
     convo.add_assistant(reply)
