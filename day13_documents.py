@@ -159,6 +159,14 @@ def ask_documents(
     documents: list[anthropic.types.DocumentBlockParam],
 ) -> tuple[str, list[Source]]:
     """Ask a question about one or more documents; returns the answer and its sources."""
+    # pdf_block() checks each file, but the 32 MB limit is for the whole request:
+    # two 20 MB PDFs pass one by one and fail together with a 413.
+    total = sum(len(str(d["source"].get("data", ""))) for d in documents)
+    if total > MAX_PDF_BYTES:
+        raise ValueError(
+            f"documents total {total / 1_048_576:.1f} MB encoded; the request limit is 32 MB. "
+            "Ask about fewer documents at a time."
+        )
     response = client.messages.create(
         model=DEFAULT_MODEL,
         max_tokens=DEFAULT_MAX_TOKENS,

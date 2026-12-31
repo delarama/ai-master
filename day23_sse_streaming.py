@@ -97,18 +97,22 @@ def parse_sse(lines: Iterable[str]) -> Iterator[Event]:
     """Parse an SSE stream line by line (the client side of `sse`).
 
     Follows the spec's rules: `:` lines are comments (keep-alives), one optional
-    space after the colon is dropped, several `data:` lines join with newlines,
+    space after the colon is dropped, a leading byte-order mark is ignored, an
+    empty `event:` means "message", several `data:` lines join with newlines,
     and an event only fires at a blank line, so a cut-off final event is dropped.
     The last `id` carries over to later events until a new one arrives; it's what
     a reconnecting client sends back as `Last-Event-ID`.
     """
     event, id_ = "message", None
     data: list[str] = []
-    for raw in lines:
+    for lineno, raw in enumerate(lines):
         line = raw.rstrip("\r\n")
+        if lineno == 0:
+            line = line.removeprefix("\ufeff")  # a leading BOM is not part of the first field
         if not line:
             if data:
-                yield Event(event, _decode("\n".join(data)), id_)
+                # An empty `event:` field means the default type, not an event named "".
+                yield Event(event or "message", _decode("\n".join(data)), id_)
             event, data = "message", []  # the id is NOT reset: it carries over
             continue
         if line.startswith(":"):
