@@ -265,3 +265,12 @@ def test_an_empty_summary_is_not_reported_as_complete(chunks):
     assert done.event == "done"
     assert done.data["complete"] is False
     assert done.data["warning"] == "Model returned an empty summary."
+
+
+def test_parse_sse_ignores_a_leading_bom_and_defaults_an_empty_event_name():
+    from day23_sse_streaming import parse_sse
+
+    lines = ["\ufeffevent: delta\n", 'data: {"text": "hi"}\n', "\n", "event:\n", "data: x\n", "\n"]
+    first, second = parse_sse(lines)
+    assert (first.event, first.data) == ("delta", {"text": "hi"})  # not "\ufeffevent"
+    assert (second.event, second.data) == ("message", "x")
