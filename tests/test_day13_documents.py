@@ -123,3 +123,17 @@ def test_ask_documents_flags_a_cut_off_answer():
     )
     answer, _ = ask_documents(client, "Safe?", [pdf_block(PDF, "Report")])
     assert answer.startswith("Fix the bra\n[warning: ") and "max_tokens" in answer
+
+
+def test_documents_over_the_request_limit_together_are_refused_before_sending(monkeypatch):
+    from sdk_fake import fake_client
+
+    import day13_documents as d13
+
+    monkeypatch.setattr(d13, "MAX_PDF_BYTES", 1000)  # small stand-in for 32 MB
+    pdf = b"%PDF-1.4 " + b"x" * 600  # ~810 bytes encoded: each one fits alone
+    docs = [d13.pdf_block(pdf, "a"), d13.pdf_block(pdf, "b")]
+    client = fake_client()
+    with pytest.raises(ValueError, match="request limit"):
+        d13.ask_documents(client, "Which is newer?", docs)
+    client.messages.create.assert_not_called()
