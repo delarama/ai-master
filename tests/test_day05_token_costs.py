@@ -62,6 +62,22 @@ def test_describe_actual_cost_prices_reported_usage():
     assert line == "Actual on claude-sonnet-5-5: 1000 in / 500 out = $0.007000"
 
 
+def test_describe_actual_cost_includes_cache_tokens():
+    from pricing import usage_cost
+
+    usage = SimpleNamespace(
+        input_tokens=50,
+        output_tokens=100,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=20_000,
+    )
+    line = describe_actual_cost("claude-sonnet-5-5", usage)
+    assert "(+0 cache write, 20000 cache read)" in line
+    assert line.endswith(format_usd(usage_cost("claude-sonnet-5-5", usage)))
+    # 20,000 cache reads are most of this bill; input and output alone would miss them.
+    assert usage_cost("claude-sonnet-5-5", usage) > 2 * (50 * 2 + 100 * 10) / 1e6
+
+
 def test_default_model_has_a_price():
     # The demo prices DEFAULT_MODEL; changing the model without a price would crash it.
     from common import DEFAULT_MODEL

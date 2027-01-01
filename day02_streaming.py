@@ -25,7 +25,7 @@ class StreamResult:
     """What a streamed reply produced, so callers and tests can inspect it."""
 
     text: str
-    time_to_first_token: float
+    time_to_first_token: float | None  # None: no text arrived (a refusal, say)
     total_time: float
     usage: anthropic.types.Usage
     stop_reason: str | None = None
@@ -44,15 +44,18 @@ def stream_reply(client: anthropic.Anthropic, user_message: str = BUYER_OPENING)
         messages=[{"role": "user", "content": user_message}],
     ) as stream:
         for text in stream.text_stream:
-            if first_token_at is None:
+            if first_token_at is None and text:  # an empty first chunk isn't a token
                 first_token_at = time.perf_counter()
             chunks.append(text)
             print(text, end="", flush=True)
         final = stream.get_final_message()
 
     total = time.perf_counter() - start
-    ttft = (first_token_at - start) if first_token_at else total
-    print(f"\n\n--- time to first token: {ttft:.2f}s | total: {total:.2f}s")
+    # Reporting the total as "first token" when none came would make a refusal look
+    # like a slow success; say there was no text instead.
+    ttft = None if first_token_at is None else first_token_at - start
+    shown = "no text" if ttft is None else f"{ttft:.2f}s"
+    print(f"\n\n--- time to first token: {shown} | total: {total:.2f}s")
     print(f"--- usage: {final.usage}")
     if warning := stop_warning(final.stop_reason):
         print(f"--- warning: {warning}")

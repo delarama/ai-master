@@ -18,7 +18,7 @@ from common import (
     friendly_api_errors,
     make_client,
 )
-from pricing import PRICES, PRICES_AS_OF, format_usd, tokens_cost
+from pricing import PRICES, PRICES_AS_OF, format_usd, tokens_cost, usage_cost
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int = 0) -> float:
@@ -47,11 +47,17 @@ def estimate_table(input_tokens: int, assumed_output_tokens: int) -> str:
 
 
 def describe_actual_cost(model: str, usage: anthropic.types.Usage) -> str:
-    """One line pricing the real token usage reported by a response."""
-    actual = cost_usd(model, usage.input_tokens, usage.output_tokens)
+    """One line pricing the real token usage reported by a response.
+
+    Priced with usage_cost, so cache writes and reads count too: input_tokens alone
+    leaves them out, and a cached call would be reported as cheaper than it was.
+    """
+    written = getattr(usage, "cache_creation_input_tokens", None) or 0
+    read = getattr(usage, "cache_read_input_tokens", None) or 0
+    cache = f" (+{written} cache write, {read} cache read)" if written or read else ""
     return (
-        f"Actual on {model}: {usage.input_tokens} in / "
-        f"{usage.output_tokens} out = {format_usd(actual)}"
+        f"Actual on {model}: {usage.input_tokens} in{cache} / "
+        f"{usage.output_tokens} out = {format_usd(usage_cost(model, usage))}"
     )
 
 

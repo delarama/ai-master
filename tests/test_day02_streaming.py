@@ -32,10 +32,28 @@ def test_stream_reply_joins_chunks_and_reports_usage(capsys):
     assert "time to first token" in out
 
 
-def test_stream_reply_handles_empty_stream():
+def test_stream_reply_handles_empty_stream(capsys):
     result = day02_streaming.stream_reply(_fake_client([]), "hi")
     assert result.text == ""
-    assert result.time_to_first_token == result.total_time
+    # No text means no first token, not a first token as slow as the whole reply.
+    assert result.time_to_first_token is None
+    assert "time to first token: no text" in capsys.readouterr().out
+
+
+def test_an_empty_first_chunk_is_not_the_first_token(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(day02_streaming.time, "perf_counter", lambda: now[0])
+
+    def chunks():  # the clock moves while we wait for each chunk
+        for seconds, text in [(1.0, ""), (2.5, "Hi")]:
+            now[0] = seconds
+            yield text
+        now[0] = 3.0
+
+    client = _fake_client([])
+    client.messages.stream.return_value.__enter__.return_value.text_stream = chunks()
+    result = day02_streaming.stream_reply(client, "hi")
+    assert (result.time_to_first_token, result.total_time) == (2.5, 3.0)
 
 
 def test_stream_reply_warns_when_cut_off(capsys):
