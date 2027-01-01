@@ -62,33 +62,62 @@ def tokens_cost(
     cache_write_tokens: int = 0,
     cache_read_tokens: int = 0,
     ttl: str = "5m",
+    cache_write_1h_tokens: int = 0,
 ) -> float:
     """Dollar cost of a request's token counts on `model`, caching included.
 
     `input_tokens` from the API excludes cached tokens, which are reported
     separately; leaving them out under-reports the cost of any cached request.
+    `cache_write_1h_tokens` is how many of `cache_write_tokens` used the 1-hour
+    TTL (2x input, not 1.25x); the rest are priced at `ttl`.
     """
     if ttl not in CACHE_WRITE_MULTIPLIER:
         raise ValueError(f"Unknown cache TTL {ttl!r}; use one of {sorted(CACHE_WRITE_MULTIPLIER)}")
+    if not 0 <= cache_write_1h_tokens <= cache_write_tokens:
+        raise ValueError("cache_write_1h_tokens must be part of cache_write_tokens")
     price = price_for(model)
     prompt_tokens = input_tokens + cache_write_tokens + cache_read_tokens
     if price.long is not None and prompt_tokens > price.long_above:
         price = price.long
     return (
         input_tokens * price.input
-        + cache_write_tokens * price.input * CACHE_WRITE_MULTIPLIER[ttl]
+        + (cache_write_tokens - cache_write_1h_tokens) * price.input * CACHE_WRITE_MULTIPLIER[ttl]
+        + cache_write_1h_tokens * price.input * CACHE_WRITE_MULTIPLIER["1h"]
         + cache_read_tokens * price.cache_read
         + output_tokens * price.output
     ) / 1_000_000
 
 
+def _field(obj: Any, name: str) -> Any:
+    """`obj.name` or `obj[name]`: SDK objects and raw JSON dicts both work."""
+    return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+
+
+def cache_write_1h(usage: Any) -> int:
+    """How many cache-write tokens used the 1-hour TTL, from `usage.cache_creation`.
+
+    0 when the breakdown is missing (older responses, test fakes): those writes are
+    then priced at the caller's `ttl`. Capped at the reported total, so a malformed
+    breakdown can't make the cost go wrong in the other direction.
+    """
+    total = _field(usage, "cache_creation_input_tokens") or 0
+    breakdown = _field(usage, "cache_creation")
+    one_hour = _field(breakdown, "ephemeral_1h_input_tokens") if breakdown is not None else None
+    return min(one_hour, total) if isinstance(one_hour, int) and one_hour > 0 else 0
+
+
 def usage_cost(model: str, usage: Any, ttl: str = "5m") -> float:
-    """`tokens_cost` for an API `usage` object (cache fields may be absent or None)."""
+    """`tokens_cost` for an API `usage` object (cache fields may be absent or None).
+
+    Cache writes are priced by their real TTL when the usage breaks them down;
+    `ttl` only applies to writes it doesn't.
+    """
     return tokens_cost(
         model,
-        usage.input_tokens,
-        usage.output_tokens,
-        getattr(usage, "cache_creation_input_tokens", None) or 0,
-        getattr(usage, "cache_read_input_tokens", None) or 0,
+        _field(usage, "input_tokens"),
+        _field(usage, "output_tokens"),
+        _field(usage, "cache_creation_input_tokens") or 0,
+        _field(usage, "cache_read_input_tokens") or 0,
         ttl,
+        cache_write_1h(usage),
     )

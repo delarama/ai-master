@@ -131,6 +131,23 @@ def test_cache_tokens_are_recorded_and_priced():
     assert r.cost_usd > (10 * 2 + 5 * 10) / 1_000_000  # cache tokens aren't free
 
 
+def test_one_hour_cache_writes_are_logged_at_their_higher_price():
+    from pricing import tokens_cost
+
+    usage = {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 1000}
+    one_hour = usage | {
+        "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 1000}
+    }
+    client, records = traced(Replay(ok(OK | {"usage": one_hour}), ok(OK | {"usage": usage})))
+    ask(client)
+    ask(client)
+    hour, five = records
+    assert hour.cache_write_tokens == five.cache_write_tokens == 1000  # same record shape
+    assert hour.cost_usd == pytest.approx(tokens_cost(MODEL, 0, 0, 1000, ttl="1h"))
+    assert five.cost_usd == pytest.approx(tokens_cost(MODEL, 0, 0, 1000))
+    assert hour.cost_usd > five.cost_usd
+
+
 def test_count_tokens_is_traced_too():
     client, records = traced(Replay(ok({"input_tokens": 42})))
     client.messages.count_tokens(model=MODEL, messages=[{"role": "user", "content": "hi"}])

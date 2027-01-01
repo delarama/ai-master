@@ -93,3 +93,50 @@ def test_long_tiers_are_consistent_and_cost_more():
 def test_unknown_cache_ttl_is_a_clear_error():
     with pytest.raises(ValueError, match="Unknown cache TTL"):
         pricing.tokens_cost("claude-opus-5-5", 1, ttl="10m")
+
+
+def test_one_hour_cache_writes_are_priced_at_their_own_rate():
+    from types import SimpleNamespace
+
+    from pricing import PRICES, usage_cost
+
+    price = PRICES["claude-sonnet-5-5"]
+    usage = SimpleNamespace(
+        input_tokens=0,
+        output_tokens=0,
+        cache_creation_input_tokens=1_000_000,
+        cache_read_input_tokens=0,
+        cache_creation=SimpleNamespace(
+            ephemeral_5m_input_tokens=400_000, ephemeral_1h_input_tokens=600_000
+        ),
+    )
+    expected = 0.4 * price.input * 1.25 + 0.6 * price.input * 2.0
+    assert usage_cost("claude-sonnet-5-5", usage) == pytest.approx(expected)
+    # Without the breakdown, writes fall back to the ttl argument, as before.
+    del usage.cache_creation
+    assert usage_cost("claude-sonnet-5-5", usage) == pytest.approx(price.input * 1.25)
+    assert usage_cost("claude-sonnet-5-5", usage, ttl="1h") == pytest.approx(price.input * 2.0)
+
+
+def test_usage_cost_reads_raw_json_usage_too():
+    from pricing import tokens_cost, usage_cost
+
+    usage = {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cache_creation_input_tokens": 100,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 100},
+    }
+    assert usage_cost("claude-opus-5-5", usage) == pytest.approx(
+        tokens_cost("claude-opus-5-5", 10, 5, 100, ttl="1h")
+    )
+
+
+def test_a_1h_count_larger_than_the_total_is_rejected_or_capped():
+    from pricing import cache_write_1h, tokens_cost
+
+    with pytest.raises(ValueError, match="part of cache_write_tokens"):
+        tokens_cost("claude-opus-5-5", 0, 0, 10, cache_write_1h_tokens=11)
+    bad = {"cache_creation_input_tokens": 10, "cache_creation": {"ephemeral_1h_input_tokens": 50}}
+    assert cache_write_1h(bad) == 10
