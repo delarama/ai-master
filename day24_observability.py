@@ -52,7 +52,7 @@ from anthropic import DefaultHttpxClient
 from fastapi import FastAPI, Request, Response
 
 import common
-from pricing import format_usd, tokens_cost
+from pricing import cache_write_1h, format_usd, tokens_cost
 
 ROOT = Path(__file__).resolve().parent
 USAGE_LOG = ROOT / "logs" / "usage.jsonl"  # logs/ is git-ignored
@@ -165,11 +165,12 @@ def record_from_response(response: httpx2.Response, latency_ms: float) -> UsageR
         "cache_write_tokens": usage.get("cache_creation_input_tokens") or 0,
         "cache_read_tokens": usage.get("cache_read_input_tokens") or 0,
     }
-    extra: dict[str, Any] = {"cost_usd": round(price(model, counts), 8)}
+    # 1-hour cache writes cost more than 5-minute ones; the usage says which were which.
+    extra: dict[str, Any] = {"cost_usd": round(price(model, counts, cache_write_1h(usage)), 8)}
     return UsageRecord(**base, **counts, **extra, model=model, stop_reason=body.get("stop_reason"))
 
 
-def price(model: str | None, counts: dict[str, Any]) -> float:
+def price(model: str | None, counts: dict[str, Any], write_1h: int = 0) -> float:
     """Cost of one call; 0.0 (and a warning) for a model with no price on file, so
     a new model never breaks the request that's being recorded."""
     if not model:
@@ -181,6 +182,7 @@ def price(model: str | None, counts: dict[str, Any]) -> float:
             counts["output_tokens"],
             counts["cache_write_tokens"],
             counts["cache_read_tokens"],
+            cache_write_1h_tokens=write_1h,
         )
     except ValueError:
         log.warning("no price on file", extra={"model": model})

@@ -33,6 +33,22 @@ def status_error(cls, status, headers=None):
 # --- happy paths -------------------------------------------------------------------
 
 
+def test_usage_shows_the_cache_tokens_the_cost_includes():
+    from common import DEFAULT_MODEL
+    from pricing import usage_cost
+
+    client = fake_client()
+    answer = reply()
+    answer.usage = SimpleNamespace(
+        input_tokens=20, output_tokens=30, cache_creation_input_tokens=0,
+        cache_read_input_tokens=5000,
+    )  # fmt: skip
+    client.messages.create.return_value = answer
+    body = http_for(client).post("/v1/summarise", json={"ad": SAMPLE_AD}).json()
+    assert body["usage"]["cache_read_tokens"] == 5000
+    assert body["cost_usd"] == pytest.approx(usage_cost(DEFAULT_MODEL, answer.usage), abs=1e-6)
+
+
 def test_healthz_needs_no_key_and_no_model_call():
     client = fake_client()
     response = http_for(client, api_key="s3cret").get("/healthz")
@@ -47,7 +63,12 @@ def test_summarise_returns_summary_usage_and_cost():
     assert response.status_code == 200
     body = response.json()
     assert body["summary"].startswith("2018 Honda Civic")
-    assert body["usage"] == {"input_tokens": 120, "output_tokens": 30}
+    assert body["usage"] == {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_write_tokens": 0,
+        "cache_read_tokens": 0,
+    }
     assert body["cost_usd"] == pytest.approx((120 * 2 + 30 * 10) / 1_000_000)
     sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
     assert sent.startswith("<ad>") and SAMPLE_AD in sent  # fenced, as in Day 19

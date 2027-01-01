@@ -61,6 +61,9 @@ class AdRequest(BaseModel):
 class Usage(BaseModel):
     input_tokens: int
     output_tokens: int
+    # cost_usd includes cache tokens, so show them too, or the cost can't be checked.
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
 
 
 class SummaryResponse(BaseModel):
@@ -176,7 +179,10 @@ def create_app(client_factory: ClientFactory | None = None, api_key: str | None 
             summary=summary,
             model=DEFAULT_MODEL,
             usage=Usage(
-                input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens
+                input_tokens=reply.usage.input_tokens,
+                output_tokens=reply.usage.output_tokens,
+                cache_write_tokens=getattr(reply.usage, "cache_creation_input_tokens", None) or 0,
+                cache_read_tokens=getattr(reply.usage, "cache_read_input_tokens", None) or 0,
             ),
             cost_usd=round(usage_cost(DEFAULT_MODEL, reply.usage), 6),
         )

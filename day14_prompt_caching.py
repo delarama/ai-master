@@ -30,7 +30,7 @@ from common import (
     friendly_api_errors,
     make_client,
 )
-from pricing import format_usd, tokens_cost
+from pricing import cache_write_1h, format_usd, tokens_cost
 
 QUESTIONS = [
     "What's the return window, and who pays for the inspection if a car comes back?",
@@ -120,7 +120,9 @@ def input_cost(usages: list[Any], model: str = DEFAULT_MODEL) -> CacheCost:
     for u in usages:
         written = u.cache_creation_input_tokens or 0
         read = u.cache_read_input_tokens or 0
-        with_cache += tokens_cost(model, u.input_tokens, 0, written, read)
+        with_cache += tokens_cost(
+            model, u.input_tokens, 0, written, read, cache_write_1h_tokens=cache_write_1h(u)
+        )
         without += tokens_cost(model, u.input_tokens + written + read)
     return CacheCost(with_cache, without)
 
