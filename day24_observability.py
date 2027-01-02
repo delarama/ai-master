@@ -166,11 +166,14 @@ def record_from_response(response: httpx2.Response, latency_ms: float) -> UsageR
         "cache_read_tokens": usage.get("cache_read_input_tokens") or 0,
     }
     # 1-hour cache writes cost more than 5-minute ones; the usage says which were which.
-    extra: dict[str, Any] = {"cost_usd": round(price(model, counts, cache_write_1h(usage)), 8)}
+    cost = price(model, counts, cache_write_1h(usage), usage.get("speed") or "standard")
+    extra: dict[str, Any] = {"cost_usd": round(cost, 8)}
     return UsageRecord(**base, **counts, **extra, model=model, stop_reason=body.get("stop_reason"))
 
 
-def price(model: str | None, counts: dict[str, Any], write_1h: int = 0) -> float:
+def price(
+    model: str | None, counts: dict[str, Any], write_1h: int = 0, speed: str = "standard"
+) -> float:
     """Cost of one call; 0.0 (and a warning) for a model with no price on file, so
     a new model never breaks the request that's being recorded."""
     if not model:
@@ -183,6 +186,7 @@ def price(model: str | None, counts: dict[str, Any], write_1h: int = 0) -> float
             counts["cache_write_tokens"],
             counts["cache_read_tokens"],
             cache_write_1h_tokens=write_1h,
+            speed=speed,
         )
     except ValueError:
         log.warning("no price on file", extra={"model": model})

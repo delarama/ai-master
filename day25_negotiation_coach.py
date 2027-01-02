@@ -28,7 +28,6 @@ Usage:
 
 import argparse
 import json
-import os
 import re
 import tempfile
 from collections.abc import Callable, Sequence
@@ -46,6 +45,7 @@ from common import (
     fence,
     friendly_api_errors,
     make_client,
+    write_atomic,
 )
 from day10_tool_runner import calculator, market_value, runner_answer, vehicle_history
 
@@ -130,14 +130,7 @@ def save_deal(deal: Deal, root: Path = MEMORY_DIR) -> Path:
                 f"version {deal.version}. Reload the deal and apply the change again."
             )
     saved = replace(deal, version=deal.version + 1)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{deal.deal_id}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(asdict(saved), f, indent=2)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_atomic(path, json.dumps(asdict(saved), indent=2))
     deal.version = saved.version  # only once it's really on disk
     return path
 

@@ -148,6 +148,17 @@ def test_one_hour_cache_writes_are_logged_at_their_higher_price():
     assert hour.cost_usd > five.cost_usd
 
 
+def test_fast_mode_calls_are_logged_at_fast_mode_prices():
+    from pricing import tokens_cost
+
+    usage = {"input_tokens": 1000, "output_tokens": 100, "speed": "fast"}
+    client, records = traced(Replay(ok(OK | {"model": "claude-opus-5-5", "usage": usage})))
+    ask(client)
+    fast = tokens_cost("claude-opus-5-5", 1000, 100, speed="fast")
+    assert records[0].cost_usd == pytest.approx(fast)
+    assert fast == pytest.approx(2 * tokens_cost("claude-opus-5-5", 1000, 100))
+
+
 def test_count_tokens_is_traced_too():
     client, records = traced(Replay(ok({"input_tokens": 42})))
     client.messages.count_tokens(model=MODEL, messages=[{"role": "user", "content": "hi"}])

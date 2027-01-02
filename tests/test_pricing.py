@@ -140,3 +140,16 @@ def test_a_1h_count_larger_than_the_total_is_rejected_or_capped():
         tokens_cost("claude-opus-5-5", 0, 0, 10, cache_write_1h_tokens=11)
     bad = {"cache_creation_input_tokens": 10, "cache_creation": {"ephemeral_1h_input_tokens": 50}}
     assert cache_write_1h(bad) == 10
+
+
+def test_fast_mode_is_priced_at_its_own_rates():
+    from types import SimpleNamespace
+
+    from pricing import tokens_cost, usage_cost
+
+    usage = SimpleNamespace(input_tokens=1_000_000, output_tokens=1_000_000, speed="fast")
+    assert usage_cost("claude-opus-5-5", usage) == pytest.approx(8.00 + 40.00)
+    usage.speed = "standard"
+    assert usage_cost("claude-opus-5-5", usage) == pytest.approx(4.00 + 20.00)
+    with pytest.raises(ValueError, match="no fast-mode price"):
+        tokens_cost("claude-sonnet-5-5", 1, speed="fast")

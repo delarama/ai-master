@@ -221,3 +221,19 @@ def test_require_text_refuses_blank_input():
     assert common.require_text(" hi ", "x") == " hi "  # returned unchanged
     with pytest.raises(ValueError, match="ad is empty"):
         common.require_text(" \n\t", "ad")
+
+
+def test_write_atomic_replaces_whole_or_not_at_all(tmp_path, monkeypatch):
+    path = tmp_path / "sub" / "baseline.json"
+    common.write_atomic(path, "old")  # creates the folder
+    common.write_atomic(path, "new")
+    assert path.read_text(encoding="utf-8") == "new"
+
+    def crash(*_):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(common.os, "replace", crash)
+    with pytest.raises(OSError):
+        common.write_atomic(path, "half")
+    assert path.read_text(encoding="utf-8") == "new"
+    assert [p.name for p in path.parent.iterdir()] == ["baseline.json"]  # no temp left

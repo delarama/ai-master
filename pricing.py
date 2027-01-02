@@ -25,11 +25,19 @@ class Price:
     # request is priced at `long` instead.
     long: "Price | None" = None
     long_above: int = 0
+    # Fast mode (`speed="fast"`, reported back as `usage.speed`) has its own rates.
+    fast: "Price | None" = None
 
 
 PRICES: dict[str, Price] = {
-    "claude-fable-5-2": Price(input=8.00, output=40.00, cache_read=0.20),
-    "claude-opus-5-5": Price(input=4.00, output=20.00, cache_read=0.20),
+    # Fast mode: $16 / $80 (Fable 5.2) and $8 / $40 (Opus 5.5) per MTok. Cache reads
+    # are assumed to double with them, like input and output; check before budgeting.
+    "claude-fable-5-2": Price(
+        input=8.00, output=40.00, cache_read=0.20, fast=Price(16.00, 80.00, 0.40)
+    ),
+    "claude-opus-5-5": Price(
+        input=4.00, output=20.00, cache_read=0.20, fast=Price(8.00, 40.00, 0.40)
+    ),
     "claude-sonnet-5-5": Price(input=2.00, output=10.00, cache_read=0.10),
     # $0.10 / $0.50 for prompts up to 100K tokens, $0.50 / $2.50 beyond;
     # cache reads at the general ~0.1x rate of each tier.
@@ -63,19 +71,25 @@ def tokens_cost(
     cache_read_tokens: int = 0,
     ttl: str = "5m",
     cache_write_1h_tokens: int = 0,
+    speed: str = "standard",
 ) -> float:
     """Dollar cost of a request's token counts on `model`, caching included.
 
     `input_tokens` from the API excludes cached tokens, which are reported
     separately; leaving them out under-reports the cost of any cached request.
     `cache_write_1h_tokens` is how many of `cache_write_tokens` used the 1-hour
-    TTL (2x input, not 1.25x); the rest are priced at `ttl`.
+    TTL (2x input, not 1.25x); the rest are priced at `ttl`. `speed="fast"` uses
+    the model's fast-mode rates.
     """
     if ttl not in CACHE_WRITE_MULTIPLIER:
         raise ValueError(f"Unknown cache TTL {ttl!r}; use one of {sorted(CACHE_WRITE_MULTIPLIER)}")
     if not 0 <= cache_write_1h_tokens <= cache_write_tokens:
         raise ValueError("cache_write_1h_tokens must be part of cache_write_tokens")
     price = price_for(model)
+    if speed == "fast":
+        if price.fast is None:
+            raise ValueError(f"{model} has no fast-mode price on file")
+        price = price.fast
     prompt_tokens = input_tokens + cache_write_tokens + cache_read_tokens
     if price.long is not None and prompt_tokens > price.long_above:
         price = price.long
@@ -120,4 +134,7 @@ def usage_cost(model: str, usage: Any, ttl: str = "5m") -> float:
         _field(usage, "cache_read_input_tokens") or 0,
         ttl,
         cache_write_1h(usage),
+        # Fast mode bills about twice the standard rate; pricing it as standard would
+        # report half the real cost.
+        _field(usage, "speed") or "standard",
     )
