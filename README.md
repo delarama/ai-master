@@ -42,7 +42,8 @@ Shared setup lives in [`common.py`](common.py) and all model prices in [`pricing
 - `parsed_or_raise()`: structured output, or a clear error when nothing was parsed.
 - `fence()`: wrap untrusted text in tags it can't close.
 - `require_text()`: refuse blank input before it's wrapped in a prompt and billed.
-- `append_line()`: append to a JSONL log without gluing onto a line a crash cut off. Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint, type checks and tests on every pull request.
+- `append_line()`: append to a JSONL log without gluing onto a line a crash cut off.
+- `write_atomic()`: replace a file all at once, so a crash never leaves half of it. Tests use [`tests/sdk_fake.py`](tests/sdk_fake.py), a fake client that keeps the real SDK's method signatures. CI runs lint, type checks and tests on every pull request.
 
 Lessons from real bugs are collected in [notes/gotchas.md](notes/gotchas.md).
 

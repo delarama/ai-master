@@ -39,6 +39,7 @@ from common import (
     positive_int,
     require_text,
     response_text,
+    write_atomic,
 )
 from pricing import usage_cost
 
@@ -190,7 +191,8 @@ def run_suite(
 
 def save_baseline(results: dict[str, CaseResult], prompt: str, path: Path = BASELINE) -> None:
     data = {"prompt": prompt, "rates": {name: r.rate for name, r in sorted(results.items())}}
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    # Atomic: a half-written baseline would make every later run compare against junk.
+    write_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 def load_baseline(path: Path = BASELINE) -> dict[str, float] | None:

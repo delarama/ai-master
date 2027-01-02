@@ -87,7 +87,9 @@ def test_save_is_atomic_and_leaves_no_temp_files(tmp_path, monkeypatch):
     def crash(*_, **__):
         raise OSError("disk full")
 
-    monkeypatch.setattr(d25.json, "dump", crash)
+    import common
+
+    monkeypatch.setattr(common.os, "replace", crash)  # the temp file is written, then this fails
     changed = load_deal("civic", tmp_path)
     changed.offers.append(Offer("seller", 1))
     with pytest.raises(OSError):
